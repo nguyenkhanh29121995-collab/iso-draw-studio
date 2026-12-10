@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Isometric 3D diagram editor (draw.io-like) built with Three.js, React and TypeScript.",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "dev": "vite",
     "dev:server": "npm --prefix server run dev",
     "test:server": "npm --prefix server test",

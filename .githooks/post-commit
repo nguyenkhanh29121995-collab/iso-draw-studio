@@ -1,0 +1,32 @@
+#!/bin/sh
+# Auto-push: after every commit, push the current branch to origin in the background, so the
+# commit returns at once and CI (.github/workflows/ci.yml) starts on its own.
+#   Skip once:   SKIP_AUTO_PUSH=1 git commit ...
+#   Turn off:    git config autopush.enabled false
+#   Log:         .git/auto-push.log
+# Enabled by `git config core.hooksPath .githooks` (npm install does it through "prepare").
+
+[ "$SKIP_AUTO_PUSH" = "1" ] && exit 0
+[ "$(git config --bool autopush.enabled)" = "false" ] && exit 0
+
+git_dir=$(git rev-parse --git-dir) || exit 0
+# Not in the middle of a rebase / merge / cherry-pick: those commit many times; push at the end.
+for f in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD; do
+  [ -e "$git_dir/$f" ] && exit 0
+done
+
+branch=$(git symbolic-ref --quiet --short HEAD) || exit 0   # detached HEAD: nothing to push
+git remote get-url origin >/dev/null 2>&1 || exit 0
+
+log="$git_dir/auto-push.log"
+(
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] push $branch $(git rev-parse --short HEAD)"
+  if git push --quiet -u origin "$branch" 2>&1; then
+    echo "  ok"
+  else
+    echo "  FAILED - run: git push -u origin $branch"
+  fi
+) >>"$log" 2>&1 &
+
+echo "auto-push: pushing $branch to origin in the background (log: $log)"
+exit 0
