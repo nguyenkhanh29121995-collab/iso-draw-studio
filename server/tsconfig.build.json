@@ -1,0 +1,8 @@
+{
+  // v1.39.2: what `npm run build` (and the Docker image) compiles — the server's entry points (main, migrate) and everything
+  // it imports. A file left in src/ by an older version, that nothing imports, no longer fails the build.
+  // The editor and the tests keep using tsconfig.json (all of src/).
+  "extends": "./tsconfig.json",
+  "include": [],
+  "files": ["src/main.ts", "src/migrate.ts"]
+}

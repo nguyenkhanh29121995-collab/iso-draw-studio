@@ -1,0 +1,17 @@
+const assert = require('node:assert/strict'), fs = require('node:fs'), ts = require('typescript');
+require.extensions['.ts'] = (m, f) => m._compile(ts.transpileModule(fs.readFileSync(f, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, f);
+const { createDocument, createPage, createNode } = require('../src/core/model.ts');
+const { movePageRelative } = require('../src/core/ops.ts');
+const { History } = require('../src/core/history.ts');
+const { changedLockedPages } = require('../src/core/pageAccess.ts');
+const doc = createDocument('Reorder'); doc.pages = ['A','B','C','D'].map(createPage);
+const [a,b,c,d] = doc.pages; b.nodes.push(createNode('rect', 50, 50, b.activeLayerId)); b.viewport.zoom = 2;
+const names = x => x.pages.map(p => p.name).join('');
+let passed = 0; const check = (name, fn) => { fn(); ++passed; console.log('PASS', name); };
+check('move left', () => assert.equal(names(movePageRelative(d.id,b.id,'before').apply(doc)), 'ADBC'));
+check('move right', () => assert.equal(names(movePageRelative(a.id,c.id,'after').apply(doc)), 'BCAD'));
+check('first / last', () => { assert.equal(names(movePageRelative(d.id,a.id,'before').apply(doc)), 'DABC'); assert.equal(names(movePageRelative(a.id,d.id,'after').apply(doc)), 'BCDA'); });
+check('adjacent no-op / self / missing target', () => { for (const cmd of [movePageRelative(a.id,b.id,'before'),movePageRelative(b.id,a.id,'after'),movePageRelative(b.id,b.id,'after'),movePageRelative(b.id,'missing','after'),movePageRelative('missing',b.id,'after')]) assert.equal(cmd.apply(doc),doc); });
+check('one undo / redo', () => { const h = new History(); const next = h.execute(doc,movePageRelative(a.id,d.id,'after')); assert.equal(h.size,1); const prev=h.undo(next); assert.equal(names(prev),'ABCD'); assert.equal(names(h.redo(prev)),'BCDA'); });
+check('page identities, data, locks and serialization preserved', () => { const next=movePageRelative(b.id,d.id,'after').apply(doc); assert.deepEqual(next.pages,[a,c,d,b]); assert.equal(next.pages[3],b); assert.equal(next.pages[3].viewport.zoom,2); assert.deepEqual(changedLockedPages(doc,next,new Set([b.id])),[]); assert.equal(JSON.stringify(JSON.parse(JSON.stringify(next)).pages),JSON.stringify(next.pages)); assert.equal(names(doc),'ABCD'); });
+console.log(`${passed} page reorder checks passed`);

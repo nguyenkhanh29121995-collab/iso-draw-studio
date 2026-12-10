@@ -1,0 +1,380 @@
+/* v1.29 — step simulations: the panel under the canvas, its strip of steps and the step form.
+   Colours, spacing and control heights come from the design system in 06-theme.css. */
+
+.sim-dock { position: absolute; left: 0; right: 0; bottom: var(--bar-h, 46px); z-index: 7; display: flex; justify-content: center; pointer-events: none; padding: 0 8px 8px; }
+.sim-panel { position: relative; pointer-events: auto; width: 100%; max-width: 1180px; max-height: min(52vh, 460px); display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 44px rgba(28, 27, 24, .22); overflow: hidden; }
+
+.sim-empty { flex-direction: row; align-items: center; gap: 16px; padding: 14px 16px; }
+.sim-empty p { margin: 3px 0 0; max-width: 62ch; }
+.sim-empty .btn { flex: none; }
+
+.sim-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-bottom: 1px solid var(--line-2); }
+.sim-transport { display: flex; align-items: center; gap: 2px; }
+.sim-transport .ib { width: 32px; height: 32px; }
+.sim-transport .sim-play { background: var(--accent, var(--teal)); color: #fff; border-radius: 9px; }
+.sim-time { font-family: var(--mono, 'JetBrains Mono', monospace); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sim-speed { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.sim-speed select { min-height: 28px; }
+.sim-top .grow { flex: 1; }
+
+.sim-strip { position: relative; display: flex; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--line-2); min-height: 54px;
+  /* more steps than fit (a narrow panel beside a floating side panel, a phone): the strip scrolls */
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+  /* not quite opaque on purpose: an opaque scroller let Chromium's compositor skip drawing a band of
+     the 3D canvas it wrongly took to be hidden behind the strip (seen with software GL on phones) */
+  background: color-mix(in srgb, var(--panel-2) 98%, transparent); }
+/* v1.31: a step is a box holding its button, its timing marks and the handle on its right edge */
+.sim-chip { position: relative; flex: 1 1 0; min-width: 72px; display: flex; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--ink); overflow: hidden; -webkit-touch-callout: none; user-select: none; }
+.sim-chip:hover { border-color: var(--ink-2); }
+.sim-chip.on { border-color: var(--accent, var(--teal)); box-shadow: inset 0 0 0 1px var(--accent, var(--teal)); }
+.sim-chip.live { background: color-mix(in srgb, var(--accent, #0e8f9c) 12%, var(--panel)); }
+.sim-chip.lifted { opacity: .55; outline: 2px dashed var(--accent, var(--teal)); outline-offset: -2px; }
+.sim-strip.reordering .sim-chip-main { cursor: grabbing; }
+.sim-chip-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px 14px 9px 9px; text-align: left;
+  border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.sim-chip-main:focus-visible { outline: 2px solid var(--accent, var(--teal)); outline-offset: -3px; border-radius: 9px; }
+.sim-chip-n { flex: none; width: 19px; height: 19px; display: grid; place-items: center; border-radius: 6px; background: var(--panel-2);
+  font-family: var(--mono, 'JetBrains Mono', monospace); font-size: 11px; color: var(--ink-2); }
+.sim-chip.live .sim-chip-n { background: var(--accent, var(--teal)); color: #fff; }
+.sim-chip-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.sim-chip-d { flex: none; font-family: var(--mono, 'JetBrains Mono', monospace); font-size: 11px; }
+/* the badge keeps its own words rather than being cut in half: on a chip too narrow for both, the
+   duration goes first and then the badge, leaving the step's name readable */
+.sim-chip { container: simchip / inline-size; }
+.sim-chip .tagchip { flex: none; white-space: nowrap; }
+@container simchip (max-width: 184px) { .sim-chip-d { display: none; } }
+@container simchip (max-width: 132px) { .sim-chip .tagchip { display: none; } }
+/* timing marks: flows as bars, timed changes as small diamonds, along the bottom of the step */
+.sim-chip-marks { position: absolute; left: 9px; right: 14px; bottom: 2px; height: 6px; pointer-events: none; }
+.sim-mark { position: absolute; top: 0; pointer-events: auto; touch-action: none; cursor: ew-resize; }
+.sim-mark.flow { height: 3px; top: 2px; border-radius: 2px; opacity: .85; }
+.sim-mark.flow::before { content: ''; position: absolute; inset: -5px 0; } /* a bigger target than the 3 px bar */
+.sim-mark.change { width: 7px; height: 7px; margin-left: -3.5px; top: -1px; transform: rotate(45deg); border-radius: 1.5px;
+  background: var(--ink-2); box-shadow: 0 0 0 1.5px var(--panel); }
+.sim-mark.change::before { content: ''; position: absolute; inset: -6px; }
+.sim-mark.late { background: repeating-linear-gradient(45deg, #d33b2c 0 3px, transparent 3px 5px) !important; }
+.sim-mark:hover { filter: brightness(1.15); }
+/* the right edge: drag (or ← → when focused) to change how long the step lasts */
+.sim-chip-edge { position: absolute; top: 0; right: 0; bottom: 0; width: 12px; cursor: ew-resize; touch-action: none; }
+.sim-chip-edge::after { content: ''; position: absolute; top: 9px; bottom: 9px; right: 4px; width: 3px; border-radius: 2px;
+  background: var(--line); transition: background .12s; }
+.sim-chip:hover .sim-chip-edge::after, .sim-chip-edge:focus-visible::after { background: var(--accent, var(--teal)); }
+.sim-chip-edge:focus-visible { outline: none; }
+.sim-drop { position: absolute; top: 4px; bottom: 4px; left: 0; width: 3px; margin-left: -1.5px; border-radius: 2px;
+  background: var(--accent, var(--teal)); pointer-events: none; }
+.sim-head { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--accent, var(--teal)); pointer-events: none; }
+
+.sim-form { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.sim-form-h { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--line-2); }
+.sim-form-n { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); font-weight: 700; }
+.sim-form-h .grow { flex: 1; }
+.sim-form-b { flex: 1 1 auto; overflow: auto; padding: 10px 12px 14px; display: flex; flex-wrap: wrap; gap: 10px 14px; align-content: flex-start; }
+.sim-form-b > p { flex: 1 0 100%; margin: 0; }
+.sim-form-b .field { flex: 1 1 190px; }
+.sim-form-b .field.col { flex: 1 0 100%; }
+.sim-form-b .field.sm { flex: 0 1 150px; }
+.sim-form-b textarea { resize: vertical; min-height: 56px; }
+.sim-row { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sim-target { flex: 1 0 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.sim-target > b { display: block; margin-bottom: 6px; font-size: 12.5px; }
+
+.sim-list { flex: 1 0 100%; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sim-list li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 12.5px; }
+.sim-list li > span:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-list li.late { border-color: color-mix(in srgb, #d33b2c 45%, var(--line)); }
+.sim-flow select { min-height: 28px; }
+.sim-dot { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; color: #fff; font-size: 11px; }
+.sim-mini { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-2); }
+.sim-mini input:not([type="checkbox"]) { width: 58px; min-height: 28px; }
+/* a number box that keeps what is typed (v1.31) */
+.sim-num { position: relative; display: inline-flex; align-items: center; }
+.sim-num input { width: 100%; min-width: 0; padding-right: 22px; font-variant-numeric: tabular-nums; }
+.sim-mini .sim-num input { width: 64px; }
+.sim-num-s { position: absolute; right: 7px; font-size: 11px; color: var(--ink-3, var(--ink-2)); pointer-events: none; }
+.sim-form-b .field .sim-num { width: 100%; }
+/* flows: a heading line (kind, where it runs) and a line of settings */
+.sim-list li { flex-shrink: 0; }
+.sim-list li.sim-flow { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; padding: 7px 9px; }
+.sim-flow-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sim-flow-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: 12px; }
+.sim-flow-b { flex: none; gap: 6px 10px; }
+.sim-list li.sim-flow.broken { border-color: color-mix(in srgb, #d33b2c 55%, var(--line)); background: color-mix(in srgb, #d33b2c 5%, var(--panel)); }
+.sim-list li.sim-flow.redrawing { border-color: var(--accent, var(--teal)); }
+.sim-warn { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; color: #9e271b; }
+[data-theme="dark"] .sim-warn { color: #f09287; }
+.sim-warn .grow, .sim-route-draw .grow { flex: 1 1 auto; min-width: 0; }
+.sim-route-draw { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 10px; font-size: 12.5px;
+  border: 1px dashed var(--accent, var(--teal)); background: color-mix(in srgb, var(--accent, #0e8f9c) 8%, var(--panel)); }
+/* the bar over the canvas while a route is drawn */
+.sim-route-hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 8px;
+  max-width: min(760px, calc(100% - 24px)); padding: 7px 8px 7px 12px; border-radius: 12px; border: 1px solid var(--accent, var(--teal));
+  background: var(--panel); color: var(--ink); box-shadow: 0 10px 30px rgba(28, 27, 24, .2); font-size: 12.5px; }
+.sim-route-hint-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sim-route-hint-t > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .sim-route-hint { top: 8px; flex-wrap: wrap; } .sim-route-hint-t { flex-basis: 100%; } .sim-route-hint-t > span { white-space: normal; } }
+
+/* badge tones, shared with the guide panel */
+.tagchip.tone-good { background: color-mix(in srgb, #3f8f3a 16%, transparent); color: #2d6b29; }
+.tagchip.tone-warn { background: color-mix(in srgb, #c98a1e 18%, transparent); color: #8a5d10; }
+.tagchip.tone-bad { background: color-mix(in srgb, #d33b2c 15%, transparent); color: #9e271b; }
+.tagchip.tone-info { background: color-mix(in srgb, #2f6fd0 15%, transparent); color: #24539c; }
+
+[data-theme="dark"] .tagchip.tone-good { color: #8fd98a; }
+[data-theme="dark"] .tagchip.tone-warn { color: #e8bd6b; }
+[data-theme="dark"] .tagchip.tone-bad { color: #f09287; }
+[data-theme="dark"] .tagchip.tone-info { color: #93b9ef; }
+
+/* phones and short windows: the panel takes the width and the strip scrolls sideways */
+@media (max-width: 760px), (max-height: 620px) {
+  .sim-dock { padding: 0 4px 4px; }
+  .sim-panel { max-height: min(62vh, 400px); border-radius: 12px; }
+  .sim-strip { overflow-x: auto; scrollbar-width: thin; }
+  .sim-chip { flex: 0 0 auto; min-width: 118px; }
+  .sim-form-b .field, .sim-form-b .field.sm { flex: 1 0 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .sim-chip, .sim-head { transition: none !important; } }
+
+/* ---------- phase 4: what the viewer reads over the canvas ---------- */
+.sim-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 6; font-size: 13px; }
+.sim-overlay > * { pointer-events: auto; }
+.sim-overlay .sim-notes { pointer-events: none; }
+
+/* the step's numbers */
+.sim-tl { position: absolute; top: var(--avoid-top, 12px); margin-left: var(--avoid-dx, 0px); left: 12px; right: 200px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.sim-hud { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sim-hud li { display: flex; flex-direction: column; gap: 1px; min-width: 92px; padding: 6px 10px 7px; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 0 var(--line); }
+.sim-hud-l { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
+.sim-hud-v { font-family: var(--mono, 'JetBrains Mono', monospace); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.sim-hud li.tone-good { border-color: color-mix(in srgb, #3f8f3a 45%, var(--line)); }
+.sim-hud li.tone-warn { border-color: color-mix(in srgb, #c98a1e 55%, var(--line)); }
+.sim-hud li.tone-bad { border-color: color-mix(in srgb, #d33b2c 55%, var(--line)); }
+.sim-hud li.tone-good .sim-hud-v { color: #2d6b29; } .sim-hud li.tone-warn .sim-hud-v { color: #8a5d10; } .sim-hud li.tone-bad .sim-hud-v { color: #9e271b; }
+[data-theme="dark"] .sim-hud li.tone-good .sim-hud-v { color: #8fd98a; } [data-theme="dark"] .sim-hud li.tone-warn .sim-hud-v { color: #e8bd6b; } [data-theme="dark"] .sim-hud li.tone-bad .sim-hud-v { color: #f09287; }
+.sim-hud li.flash { animation: sim-flash .9s ease-out; }
+@keyframes sim-flash { 0% { background: color-mix(in srgb, var(--accent, #0e8f9c) 28%, var(--panel)); transform: translateY(-2px); } 100% { background: var(--panel); transform: none; } }
+
+/* the packet kinds on screen */
+/* v1.32.1: a quiet row of small pills under the numbers, in the same card style */
+.sim-legend { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 11.5px; color: var(--ink-2); }
+.sim-legend li { display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border-radius: 999px; line-height: 1.2;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 1px 0 var(--line); }
+.sim-legend .sim-dot { width: 16px; height: 16px; font-size: 9px; }
+
+/* the guide card */
+.sim-guide { position: absolute; top: var(--avoid-top, 60px); right: calc(12px - var(--avoid-dx, 0px)); width: min(340px, 42%); max-height: min(calc(100% - 140px), var(--avoid-maxh, 100vh)); overflow: auto;
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 3px 0 var(--line), 0 14px 34px rgba(28, 27, 24, .14); }
+/* v1.32.1: the parts keep their height and the card scrolls (in a short card they used to shrink and
+   slide over each other — a tip box over the explanation) */
+.sim-guide > * { flex-shrink: 0; }
+.sim-guide.fwd { animation: sim-in-r .36s cubic-bezier(.2, .8, .2, 1); }
+.sim-guide.back { animation: sim-in-l .36s cubic-bezier(.2, .8, .2, 1); }
+@keyframes sim-in-r { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes sim-in-l { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.sim-guide-h { display: flex; align-items: center; gap: 8px; }
+.sim-guide-h .grow { flex: 1; }
+.sim-guide-n { font-family: var(--mono, 'JetBrains Mono', monospace); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent-text, var(--accent)); font-weight: 700; }
+.sim-guide-t { margin: 0; font-size: 16px; line-height: 1.3; }
+.sim-guide-p { margin: 0; line-height: 1.55; color: var(--ink); white-space: pre-line; }
+/* kinds are co-warning / co-insight / co-tip: a bare `.tip` is the app's fixed-position tooltip (v1.32.1) */
+.sim-callout { display: flex; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); }
+.sim-callout b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.sim-callout p { margin: 2px 0 0; line-height: 1.45; }
+.sim-callout.co-warning { border-color: color-mix(in srgb, #d33b2c 40%, var(--line)); background: color-mix(in srgb, #d33b2c 7%, var(--panel)); }
+.sim-callout.co-warning .ic, .sim-callout.co-warning b { color: #b0352a; }
+.sim-callout.co-insight { border-color: color-mix(in srgb, #2fb36b 40%, var(--line)); background: color-mix(in srgb, #2fb36b 7%, var(--panel)); }
+.sim-callout.co-insight .ic, .sim-callout.co-insight b { color: #23824f; }
+.sim-callout.co-tip .ic, .sim-callout.co-tip b { color: var(--accent-text, var(--accent)); }
+[data-theme="dark"] .sim-callout.co-warning .ic, [data-theme="dark"] .sim-callout.co-warning b { color: #f09287; }
+[data-theme="dark"] .sim-callout.co-insight .ic, [data-theme="dark"] .sim-callout.co-insight b { color: #8fd98a; }
+.sim-guide-ch summary { cursor: pointer; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
+.sim-guide-ch ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.5; }
+.sim-guide-open { position: absolute; top: var(--avoid-top, 60px); right: calc(12px - var(--avoid-dx, 0px)); }
+.sim-guide .tagchip b { font-weight: 700; }
+
+/* notes pinned to blocks */
+.sim-notes { position: absolute; inset: 0; overflow: hidden; }
+.sim-note { position: absolute; left: 0; top: 0; max-width: 220px; padding: 4px 10px; border-radius: 999px; font-size: 12px; line-height: 1.35;
+  background: var(--panel); border: 1.5px solid var(--ink); box-shadow: 0 2px 0 var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sim-note.tone-good { border-color: #2f8f3a; box-shadow: 0 2px 0 #2f8f3a; background: color-mix(in srgb, #2fb36b 12%, var(--panel)); }
+.sim-note.tone-bad { border-color: #c0392b; box-shadow: 0 2px 0 #c0392b; background: color-mix(in srgb, #d33b2c 10%, var(--panel)); }
+.sim-note.tone-warn { border-color: #b07a16; box-shadow: 0 2px 0 #b07a16; }
+.sim-note.tone-info { border-color: #2f6fd0; box-shadow: 0 2px 0 #2f6fd0; }
+
+/* a block that is starting up: a small turning ring before the words (v1.31) */
+.sim-note.starting { display: inline-flex; align-items: center; gap: 6px; }
+.sim-note-spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+  animation: sim-spin .9s linear infinite; flex: none; }
+@keyframes sim-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sim-note-spin { animation: none; border-right-color: currentColor; opacity: .7; } }
+
+/* in Present the bar sits at the bottom; keep the legend above it */
+.present .sim-pp { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the editor's dock takes the bottom of the canvas: keep the overlay above it */
+.stage:has(.sim-dock .sim-panel) .sim-guide { max-height: min(calc(100% - var(--sim-dock-h, min(52vh, 460px)) - 82px - var(--bar-h, 46px)), var(--avoid-maxh, 100vh)); }
+/* the panel sits on the page bar, not behind it; Present hides the bar */
+.presenting .sim-dock { bottom: 0; }
+
+/* phones: the guide is a card at the bottom, the HUD scrolls sideways */
+@media (max-width: 760px) {
+  .sim-tl { right: 132px; }
+  .sim-hud { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .present { max-width: calc(100vw - 12px); overflow-x: auto; scrollbar-width: none; }
+  .sim-hud li { flex: none; min-width: 82px; }
+  .sim-guide { top: auto; left: 8px; right: 8px; bottom: 64px; width: auto; max-height: 38vh; }
+  .sim-guide.fwd, .sim-guide.back { animation-name: sim-in-up; }
+  @keyframes sim-in-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .sim-legend { display: none; }
+  .sim-guide-open { top: auto; bottom: 64px; right: 8px; }
+  .present .sim-pp { max-width: 12ch; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-guide.fwd, .sim-guide.back, .sim-hud li.flash { animation: none !important; }
+}
+
+/* simulation settings and the extra rows of the step form */
+.sim-settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; padding: 10px 12px; border-bottom: 1px solid var(--line-2); background: var(--panel-2); }
+.sim-settings .field.sm { flex: 0 1 200px; }
+.sim-settings .grow { flex: 1; }
+.sim-swatches { display: flex; gap: 6px; padding-top: 3px; }
+.sim-swatches button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); }
+.sim-swatches button.on { box-shadow: 0 0 0 2px var(--ink); }
+.sim-sub { flex: 1 0 100%; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.sim-sub-h { display: flex; align-items: baseline; gap: 10px; }
+.sim-sub-h .btn { margin-left: auto; }
+.sim-line { flex-wrap: nowrap; }
+.sim-line input, .sim-line select { min-height: 30px; min-width: 0; }
+.sim-line input:not(.grow) { flex: 0 1 140px; }
+.sim-line input.grow { flex: 1 1 auto; }
+.sim-line .mono { font-family: var(--mono, 'JetBrains Mono', monospace); }
+.sim-anchor { flex: 0 0 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-flow { flex-wrap: wrap; }
+@media (max-width: 760px) { .sim-line { flex-wrap: wrap; } .sim-anchor { flex-basis: 100%; } }
+
+/* v1.31: the small player in the embedded viewer's bar */
+.embed-sim { display: flex; align-items: center; gap: 2px; }
+.embed-sim .ib { width: 30px; height: 30px; }
+.embed-sim-n { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; padding: 0 6px; white-space: nowrap; }
+
+/* v1.31 · tablets: the side panels float over the canvas there, so the simulation panel, the guide
+   card and the numbers keep out from under them (as the page bar does) */
+@media (min-width: 761px) and (max-width: 1080px) {
+  .work.has-right .stage .sim-dock { right: min(var(--side-w), 86vw); }
+  .work.has-left .stage .sim-dock { left: min(var(--lib-w), 86vw); }
+  .work.has-right .stage :is(.sim-guide, .sim-guide-open) { right: calc(min(var(--side-w), 86vw) + 12px); }
+  .work.has-left .stage .sim-tl { left: calc(min(var(--lib-w), 86vw) + 12px); }
+}
+
+/* v1.31 · phones: with the simulation panel open the guide card (a sheet at the bottom there) and
+   its reopen button sit right above the panel instead of behind it */
+@media (max-width: 760px) {
+  .stage:has(.sim-dock .sim-panel) .sim-guide { bottom: calc(var(--sim-dock-h, 40vh) + var(--bar-h, 46px) + 6px);
+    max-height: max(110px, min(38vh, calc(100% - var(--sim-dock-h, 40vh) - var(--bar-h, 46px) - 76px))); }
+  .stage:has(.sim-dock .sim-panel) .sim-guide-open { bottom: calc(var(--sim-dock-h, 40vh) + var(--bar-h, 46px) + 6px); }
+}
+
+/* v1.32.1 · cards that can be moved: the handle, the header as a drag area, no text selection while dragging */
+.sim-grip { cursor: grab; color: var(--ink-3, var(--ink-2)); touch-action: none; margin-right: -2px; }
+.sim-grip:hover { color: var(--ink); }
+@media (min-width: 761px) { .sim-top, .sim-guide-h { cursor: grab; touch-action: none; } }
+/* the guide's header (handle, step number, close) stays in view while the card scrolls */
+.sim-guide-h { position: sticky; top: -12px; z-index: 1; margin: -12px -14px 0; padding: 12px 14px 6px; background: var(--panel); border-radius: 14px 14px 0 0; }
+.sim-top :is(button, select, label, input), .sim-guide-h :is(button, .tagchip) { cursor: pointer; }
+.sim-panel.dragging, .sim-guide.dragging { cursor: grabbing; user-select: none; box-shadow: 0 22px 54px rgba(28, 27, 24, .28); }
+.sim-panel.dragging .sim-top, .sim-guide.dragging .sim-guide-h, .dragging .sim-grip { cursor: grabbing; }
+.sim-guide.dragging { animation: none; }
+.sim-guide-h .sim-grip { width: 22px; height: 22px; margin-left: -6px; }
+/* a panel the user moved sits where they put it, over the canvas's own corner controls */
+.sim-dock:has(.sim-panel.moved) { z-index: 9; }
+/* the guide's header stays on one line: the step number never breaks, a long badge is shortened */
+.sim-guide-n { white-space: nowrap; flex: none; }
+.sim-guide-h .tagchip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-guide-h .ib { flex: none; }
+
+/* v1.32.2 · the simulation panel and the timeline take their width from either edge: a thin strip
+   along each side, a bar shows on hover and while dragging; ← → on a focused strip */
+.float-edge { position: absolute; top: 0; bottom: 0; z-index: 6; width: 9px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; }
+.float-edge.l { left: 0; } .float-edge.r { right: 0; }
+.float-edge::after { content: ''; position: absolute; top: 50%; width: 4px; height: 36px; margin-top: -18px; border-radius: 3px;
+  background: var(--accent, var(--teal)); opacity: 0; transition: opacity .12s; }
+.float-edge.l::after { left: 2px; } .float-edge.r::after { right: 2px; }
+.float-edge:hover::after, .float-edge:focus-visible::after, .dragging > .float-edge::after { opacity: .55; }
+.float-edge:focus-visible { outline: none; }
+.float-edge:focus-visible::after { opacity: 1; }
+/* the timeline's first row is its drag area, like the simulation panel's top bar */
+@media (min-width: 761px) { .timeline-head { cursor: grab; touch-action: none; } }
+.timeline-head :is(button, select, label, input, output) { cursor: auto; }
+.timeline-head :is(button, select) { cursor: pointer; }
+.timeline-body.dragging { cursor: grabbing; user-select: none; }
+.timeline-head .sim-grip { flex: none; }
+
+/* v1.32.2 · with the step form open the panel keeps one height, whichever tab is shown: it is anchored
+   at the bottom, so a tab with less in it used to pull the whole panel (and its tabs) down under the
+   pointer. The tab's contents scroll instead. The step number keeps one width too. */
+.sim-panel.form-open { height: min(52vh, 460px); }
+.sim-form-n { min-width: 7.5ch; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .sim-panel.form-open { height: min(62vh, 400px); } }
+
+/* v1.33 · touch screens: the controls of the simulation panel, the guide and the timeline are at least
+   40 px tall (they were 28 px), and the thin grips get a wider hit area than what they draw */
+@media (pointer: coarse) {
+  /* [data-theme] .btn.sm sets 28 px: same weight plus one, so these win */
+  [data-theme] :is(.sim-panel, .sim-guide, .timeline-body) :is(.btn, .btn.sm, select) { min-height: 40px; }
+  [data-theme] :is(.sim-panel, .sim-guide, .timeline-body) .ib { min-width: 40px; min-height: 40px; }
+  .sim-guide-h .ib { width: 36px; height: 36px; }
+  .sim-form-h [role="tab"] { min-height: 40px; }
+  .timeline-height-grip { height: 22px; margin: -10px 0 0; background-clip: content-box; padding: 7px 0; box-sizing: border-box; }
+  .timeline-column-grip { width: 24px; height: 34px; background-clip: content-box; padding: 0 7px; box-sizing: border-box; }
+  .float-edge { width: 18px; }
+}
+
+/* v1.34 · the step form's body is a grid: fields share columns, everything else (sections, notes,
+   wide fields, rows of buttons) takes a whole row. As a wrapping flex box inside the fixed-height form
+   (1.32.2) Chrome kept each row at an old height, so the sections (measurements, notes, callouts)
+   slid over each other and left gaps elsewhere. */
+.sim-form-b { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); align-content: start; align-items: start; }
+.sim-form-b > :not(.field), .sim-form-b > .field.col { grid-column: 1 / -1; }
+.sim-form-b > .field.sm { min-width: 0; }
+.sim-sub > * { flex-shrink: 0; }
+
+@media (prefers-reduced-motion: reduce) { .sim-panel { transition: none !important; } }
+
+/* v1.34 — words riding with the traffic, and the call log */
+.sim-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.sim-tag { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 11px/1 var(--font);
+  padding: 4px 7px; border-radius: 6px; background: var(--panel, #fff); color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--tag-c) 55%, transparent); box-shadow: 0 2px 8px rgb(0 0 0 / .14); will-change: transform; }
+.sim-tag.call::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--tag-c); margin-right: 5px; vertical-align: 0; }
+.sim-tag.reply { border-style: dashed; }
+.sim-tag.status { font-size: 12px; padding: 5px 9px; border-radius: 999px; color: #fff; border: 0; }
+.sim-tag.status.tone-ok { background: #1f9d55; }
+.sim-tag.status.tone-fail { background: #d8442f; }
+.sim-tag.status.tone-queued { background: #c98a12; }
+.sim-tag.status.tone-info { background: #4a5568; }
+.sim-log { margin-top: 8px; min-width: 230px; max-width: 320px; background: var(--panel, #fff); border: 1px solid var(--line, #ddd);
+  border-radius: 10px; box-shadow: 0 4px 14px rgb(0 0 0 / .08); pointer-events: auto; overflow: hidden; }
+.sim-log-h { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; border: 0; background: none; color: inherit;
+  font: 600 12px/1.2 inherit; cursor: pointer; text-align: left; }
+.sim-log-n { font-size: 11px; padding: 1px 6px; border-radius: 999px; }
+.sim-log-n.tone-ok { background: color-mix(in srgb, #1f9d55 16%, transparent); color: #1f9d55; }
+.sim-log-n.tone-fail { background: color-mix(in srgb, #d8442f 16%, transparent); color: #d8442f; }
+.sim-log-l { list-style: none; margin: 0; padding: 0 0 4px; }
+.sim-log-l li { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; padding: 5px 10px; border-top: 1px solid var(--line, #eee);
+  font-size: 11px; animation: sim-log-in .25s ease-out; }
+.sim-log-who { color: var(--muted, #777); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-log-what { grid-row: 2; font-family: var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-log-st { grid-row: 1 / 3; grid-column: 2; align-self: center; font-weight: 600; }
+.sim-log-l li.tone-ok .sim-log-st { color: #1f9d55; }
+.sim-log-l li.tone-fail .sim-log-st { color: #d8442f; }
+.sim-log-l li.tone-queued .sim-log-st { color: #c98a12; }
+@keyframes sim-log-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .sim-log-l li { animation: none; } }
+@media (max-width: 720px) { .sim-log { display: none; } }
+.sim-flow-say { flex-wrap: wrap; }
+.sim-flow-say input { min-width: 0; }
+.sim-flow-say .grow { flex: 1 1 140px; }
+.sim-flow-say .sim-say-st { flex: 0 1 110px; }

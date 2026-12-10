@@ -1,0 +1,14 @@
+/* v1.39 — the library's tabs fit their header in English too ("Comments" was cut under the dock button):
+   tighter tab and header spacing, smaller header buttons; the row still scrolls sideways if needed */
+.lib-head { gap: 0; padding-inline: 6px 4px; }
+.lib-head .lib-tabs { padding-inline: 0; min-width: 0; gap: 0; }
+.lib-head .lib-tabs > button { padding-inline: 6px; }
+.lib-head > .ib { width: 28px; min-width: 28px; }
+
+/* v1.39 — a narrow timeline (tablet, phone, a docked side panel) kept its 240 px track-name column and a
+   130 px "total" column, which left the time axis ~18 px wide with all its labels on top of each other.
+   Both columns now give way to the axis: names at most 36 % of the row, "total" at most 24 % of the rail. */
+.timeline-row { grid-template-columns: minmax(0, min(var(--timeline-label-width, 240px), 36%)) minmax(0, 1fr); }
+.timeline-column-grip { left: calc(min(var(--timeline-label-width, 240px), (100% - 24px) * .36) + 14px); } /* the ruler row has 8 + 16 px of padding */
+.timeline-rail-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, min(145px, 24%)); }
+.timeline-ruler-end { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

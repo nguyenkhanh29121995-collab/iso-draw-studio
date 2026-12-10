@@ -1,0 +1,122 @@
+/* ====================================================================================
+   Responsive layer (phones, foldables, tablets). Breakpoints:
+     ≤ 1080 px  tablets / foldables unfolded: side panels float over the canvas, one at a time
+     ≤ 760 px   phones and folded foldables: tools in a strip under the top bar, panels as sheets
+     ≤ 480 px   narrow phones (Galaxy Z Fold cover ≈ 344 px): the top bar keeps only essentials
+   ==================================================================================== */
+@media (max-width: 1080px) {
+  .lib, .side { max-width: min(86vw, 380px); }
+  .lib { width: min(var(--lib-w), 86vw); } .side { width: min(var(--side-w), 86vw); }
+  .minimap { width: 160px; }
+  .topbar { gap: 6px; padding: 0 8px; }
+}
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
+  /* tools: a horizontal strip under the top bar (the rail used to vanish, taking connector, text,
+     pen, comment and image tools with it) */
+  .work { flex-direction: column; }
+  .rail { display: flex; flex-direction: row; align-items: center; width: auto; height: 46px; flex: 0 0 46px; padding: 0 6px; gap: 2px;
+    overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; -webkit-overflow-scrolling: touch; box-shadow: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail .rb { flex: none; width: 38px; height: 38px; }
+  .rail .rail-sep { width: 1px; height: 24px; margin: 0 4px; }
+  .rail .grow { flex: 1 0 6px; }
+  .rail .lib-toggle, .rail .inspector-toggle { display: none; } /* in the bottom bar */
+  .stage { flex: 1 1 0; min-height: 0; }
+  /* sheets: inspector and layers each get the whole sheet */
+  .side.sheet-inspector .side-bottom, .side.sheet-inspector .side-split { display: none; }
+  .side.sheet-layers .side-bottom { flex: 1 1 0; border-top: 0; min-height: 0; }
+  .side.sheet-inspector, .side.sheet-layers { height: 62%; max-width: none; }
+  .lib { max-width: none; width: auto; height: 58%; }
+  .lib .items, .lib .grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+  /* top bar */
+  .presence-chip { height: 28px; padding: 0 8px; gap: 5px; }
+  .presence-chip .pc-avatars { display: none; }
+  .topbar .mode-seg :is(button, [role="radio"]) { padding-inline: 8px; }
+  /* status bar: page tabs scroll, zoom keeps − % + */
+  .sbar { gap: 6px; padding: 0 6px; }
+  .pages [role="tab"] { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; padding: 6px 9px; }
+  .zoomer .btn.sm { padding-inline: 8px; }
+  .zv { min-width: 44px; }
+  /* canvas overlays */
+  .timeline { left: 6px; right: 6px; }
+  .timeline-body { min-width: 0 !important; max-height: 58vh; }
+  .timeline-controls { gap: 5px; }
+  .timeline-controls .btn { padding: 5px 8px; }
+  .stb { max-width: calc(100% - 12px); overflow-x: auto; scrollbar-width: none; }
+  .dlg > footer, [data-theme] .dlg > footer { flex-wrap: wrap; padding: 10px 12px; gap: 6px; }
+  .dlg > header, [data-theme] .dlg > header { padding-inline: 14px; }
+  .dlg-b, [data-theme] .dlg-b { padding-inline: 14px; }
+  /* presentation controls: fit the width, scroll sideways if there are many (tour stops) */
+  .present { left: 6px; right: 6px; transform: none; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
+  .present::-webkit-scrollbar { display: none; }
+  .present > * { flex: none; }
+  .present .pp { max-width: 34vw; }
+  .present kbd { display: none; }
+  /* dialogs: nearly full screen, comfortable touch targets */
+  .scrim { padding: 8px; align-items: end; }
+  .dlg { width: 100%; max-height: calc(100dvh - 16px); border-radius: 16px; }
+  .dlg.wide, .dlg.xwide { width: 100%; }
+  .ctx.menu { max-width: calc(100vw - 8px); }
+  .menu { max-width: calc(100vw - 16px); max-height: calc(100dvh - var(--top-h) - 24px); overflow-y: auto; }
+  /* admin: section nav becomes a scrolling tab strip on top, content takes the full width */
+  .admin-body { flex-direction: column; }
+  .admin-nav { flex-direction: row; width: auto; height: auto; padding: 8px; gap: 6px; overflow-x: auto; overflow-y: hidden; border-right: 0;
+    border-bottom: 1.5px solid var(--line); scrollbar-width: none; flex: none; }
+  .admin-nav::-webkit-scrollbar { display: none; }
+  .admin-nav button { flex: none; white-space: nowrap; padding: 7px 10px; }
+  .admin-content { padding: 12px 10px 60px; }
+  .asec { padding: 14px 12px 18px; box-shadow: 2px 3px 0 var(--line); }
+  .admin-top { gap: 8px; padding: 0 10px; }
+  .admin-top > b { font-size: 13.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .admin-top .muted.small { display: none; }
+  .admin-users .prow { flex-wrap: wrap; gap: 6px; }
+  .admin-users .pmain { flex: 1 1 100%; min-width: 0; }
+  .admin-users .pmain b { white-space: normal; }
+  .admin-search, .admin-search.inline { width: 100%; max-width: none; }
+  .audit-filters { flex-wrap: wrap; }
+  .audit-row { grid-template-columns: 1fr; gap: 2px; }
+  .audit-row.head { display: none; }
+  .au-cols { gap: 14px; }
+  .admin-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  :root { --top-h: 48px; }
+  .topbar { gap: 3px; padding: 0 6px; }
+  .topbar .brand { display: none; }
+  /* the project name takes the free room (it used to be cut to "E-…" next to empty space) */
+  .topbar .docname { flex: 1 1 auto; min-width: 0; }
+  .topbar .docbtn { max-width: 100%; }
+  .topbar > .grow { display: none; }
+  /* 2D/3D lives in the tool strip, Present in the bottom bar: keep the top bar to name, undo, people,
+     account and the "…" menu so nothing is pushed off-screen */
+  .topbar .mode-seg, .topbar .cta { display: none; }
+  .presence-chip .pc-n { font-size: 11px; }
+  .presence-chip.off .pc-n { display: none; }
+  .cloud-chip .sync { padding: 5px 7px; }
+  .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pages [role="tab"] { max-width: 46vw; }
+  .zoomer .btn.sm { display: none; } /* orbit toggle: right-drag / two-finger gestures still orbit */
+  .mobile-bar button { padding: 6px 8px; }
+}
+/* coarse pointers (touch): bigger hit areas everywhere it matters */
+@media (pointer: coarse) {
+  .ib { min-width: 36px; min-height: 36px; }
+  .pages [role="tab"] { padding-block: 8px; }
+  .mi { min-height: 40px; }
+  .chk input, .pcheck { width: 18px; height: 18px; }
+}
+
+/* phones held sideways (and the Fold cover screen turned): little height — the sheets become side
+   drawers over the full height instead of bottom sheets that would leave a sliver */
+@media (max-height: 500px) and (orientation: landscape) {
+  :root { --top-h: 44px; }
+  .announce { padding-block: 3px; font-size: 12px; }
+  .rail { height: 40px; flex-basis: 40px; } .rail .rb { width: 34px; height: 34px; }
+  .app > .mobile-bar { min-height: 46px; } .mobile-bar button { flex-direction: row; gap: 6px; padding: 5px 10px; }
+  .lib { top: 0; bottom: 0; left: 0; right: auto; width: min(380px, 50vw); height: auto; border-radius: 0 14px 14px 0; }
+  .side.sheet-inspector, .side.sheet-layers { top: 0; bottom: 0; left: auto; right: 0; width: min(420px, 55vw); height: auto; border-radius: 14px 0 0 14px; }
+  .scrim { align-items: center; }
+  .dlg { max-height: calc(100dvh - 12px); }
+  .timeline-body { max-height: 70vh; }
+}
+

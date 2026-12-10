@@ -1,0 +1,10 @@
+{
+  // The app only (src/): what `npm run build` and the Docker image check. Tests also load the real
+  // server room (server/src), so `npm run typecheck` (tsconfig.json) needs `npm ci --prefix server` first.
+  // v1.39.2: checked from the app's entry points (what index.html and the layout worker load) and
+  // everything they import — like the bundle itself. A file left in src/ by an older version or another
+  // copy, that nothing imports, no longer fails the build (scripts/check-stale.mjs lists such files).
+  "extends": "./tsconfig.json",
+  "include": [],
+  "files": ["src/main.tsx", "src/workers/layout.worker.ts"]
+}

@@ -1,0 +1,40 @@
+/* v1.34–1.35 · shared pieces: the loading look (spinner, placeholder rows), the version list rows,
+   the presentation bar's fixed length. Moved out of 13-simulation.css in v1.36. */
+
+/* v1.34 — the shared loading look (spinner + placeholder rows) */
+.spinner { display: inline-block; flex: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent, var(--teal)) 22%, transparent);
+  border-top-color: var(--accent, var(--teal)); animation: spin .8s linear infinite; vertical-align: -3px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading { display: flex; flex-direction: column; gap: 10px; padding: 14px 4px; color: var(--muted); font-size: 12px; }
+.loading.inline { flex-direction: row; padding: 6px 0; }
+.loading-h { display: inline-flex; align-items: center; gap: 8px; }
+.skel-rows { display: flex; flex-direction: column; gap: 6px; }
+.skel-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--panel); }
+.skel { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--panel-2) 0%, var(--line-2) 50%, var(--panel-2) 100%);
+  background-size: 200% 100%; animation: skel 1.2s ease-in-out infinite; }
+.skel.short { width: 22%; height: 8px; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } .skel { animation: none; } }
+.ver-list .prow { content-visibility: auto; contain-intrinsic-size: auto 52px; }
+
+/* v1.34 — while a dialog downloads for the first time */
+.dlg-wait { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgb(0 0 0 / .12); }
+.dlg-wait .loading { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 18px; box-shadow: var(--shadow); }
+
+/* v1.35.3 — the presentation bar keeps one length: it does not grow or shrink with a page name, a step
+   title or a tour stop, nor when a page has no simulation. The page name takes what is left; the step
+   and tour titles have fixed slots; longer text ends in "…" (the full text is in the tooltip). */
+@media (min-width: 761px) {
+  .present { width: min(1080px, calc(100vw - 32px)); box-sizing: border-box; }
+  .present .page-pp { flex: 1 1 0; min-width: 0; max-width: none; }
+  .present .sim-pp { flex: 1 1 0; min-width: 0; max-width: none; }
+  .present .tour-pp { flex: none; width: 200px; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .present > :not(.pp) { flex-shrink: 0; }
+}
+
+/* v1.36.1 — selection handles (resize, rotate, the blue quick-connect arrows) stay on the canvas: they
+   were at the same level as the simulation panel (7), so a selected block under the panel drew its
+   arrows on top of it. Now under every floating panel, card and control over the canvas (rulers,
+   minimap, the simulation overlay and panel, the timeline: 6–10), still above blocks, labels and the
+   marquee (1–4). */
+.stage .handles { z-index: 5; }

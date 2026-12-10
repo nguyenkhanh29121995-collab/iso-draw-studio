@@ -1,0 +1,42 @@
+/** Vietnamese strings added in v1.22 that the app uses outside the Admin panel (forced password change,
+ *  admin view of a project, my data, sign-in notes …); the panel's own are in i18n-vi-admin.ts.
+ *  Keyed by the English source text like i18n-vi.ts, which spreads this in. */
+export const VI_122: Record<string, string> = {
+  // forced password change, admin view, my data, sign-in notes
+  'Password changed — welcome!': 'Đã đổi mật khẩu — chào mừng bạn!',
+  'Choose your own password': 'Đặt mật khẩu của riêng bạn',
+  'An administrator set a temporary password for {email}. Pick one only you know before you continue.': 'Quản trị viên đã đặt mật khẩu tạm cho {email}. Hãy đặt mật khẩu chỉ mình bạn biết trước khi tiếp tục.',
+  'Temporary password': 'Mật khẩu tạm',
+  'New password again': 'Nhập lại mật khẩu mới',
+  'The two new passwords are not the same': 'Hai lần nhập mật khẩu mới không giống nhau',
+  'Save and continue': 'Lưu và tiếp tục',
+  'Admin view of “{name}” by {owner} — read-only, nothing is saved here. This look is in the audit log.': 'Quản trị viên đang xem “{name}” của {owner} — chỉ xem, không lưu gì trên máy này. Lần xem này đã ghi vào nhật ký.',
+  'Back to my project': 'Về project của tôi',
+  'Download my data': 'Tải dữ liệu của tôi',
+  'Everything this server keeps about you, as one file.': 'Mọi thứ máy chủ này lưu về bạn, gói trong một file.',
+  'By signing in you accept': 'Khi đăng nhập, bạn đồng ý với',
+  'the terms of use': 'điều khoản sử dụng',
+  'the privacy notice': 'chính sách quyền riêng tư',
+  'Untitled diagram': 'Dự án chưa đặt tên',
+  'admin': 'quản trị viên', 'auditor': 'kiểm toán viên', 'support': 'hỗ trợ', 'Support': 'Hỗ trợ',
+  'Auditors can look but not change anything': 'Kiểm toán viên chỉ được xem, không được thay đổi',
+  'Your role cannot do this — ask an administrator': 'Vai trò của bạn không làm được việc này — hãy nhờ quản trị viên', 'Clear': 'Xoá', 'Operations': 'Vận hành', 'projects': 'project', 'Show': 'Hiển thị', 'Server': 'Máy chủ', 'State': 'Trạng thái', 'saved': 'đã lưu', 'view': 'chỉ xem', 'Save now': 'Lưu ngay', 'Version history': 'Lịch sử phiên bản', 'Table': 'Bảng', 'Never expires': 'Không hết hạn',
+  'Done': 'Xong', 'Save': 'Lưu', 'Transport': 'Giao thức',
+  'To': 'Gửi tới',
+  'Write a subject': 'Hãy nhập tiêu đề', 'Write a message': 'Hãy nhập nội dung', 'Send it in the app, by e-mail, or both': 'Chọn gửi trong ứng dụng, qua e-mail, hoặc cả hai',
+  'Nobody matches — pick other people': 'Không ai khớp — hãy chọn người nhận khác', 'Pick a group': 'Hãy chọn nhóm', 'Default': 'Mặc định',
+  // notifications
+  '{p}% of your storage is used': 'Bạn đã dùng {p}% dung lượng',
+  '{used} MB of {limit} MB. Empty the trash or delete old projects, or ask an administrator for more space.': '{used} MB trên {limit} MB. Hãy dọn thùng rác hoặc xoá project cũ, hay xin quản trị viên thêm dung lượng.', 'Automatic backup failed': 'Sao lưu tự động thất bại',
+  // server messages
+  'Choose a new password first — an administrator set a temporary one': 'Hãy đặt mật khẩu mới trước — quản trị viên đã đặt mật khẩu tạm',
+  'Choose a password different from the one you were given': 'Hãy chọn mật khẩu khác với mật khẩu được cấp',
+  'This API token cannot do this': 'API token này không làm được việc này',
+  'Give the token a name': 'Hãy đặt tên cho token', 'At most 100 tokens — revoke an old one first': 'Tối đa 100 token — hãy thu hồi bớt token cũ',
+  'Give the webhook a name': 'Hãy đặt tên cho webhook', 'The address must start with https:// (http:// only for localhost)': 'Địa chỉ phải bắt đầu bằng https:// (http:// chỉ dùng cho localhost)',
+  'Pick at least one kind of event': 'Hãy chọn ít nhất một loại sự kiện', 'At most 30 webhooks': 'Tối đa 30 webhook', 'No such token': 'Không có token này', 'No such webhook': 'Không có webhook này',
+  'Make new tokens from the Admin panel, not with a token': 'Hãy tạo token mới trong Trang quản trị, không dùng token để tạo',
+  'Enter the syslog server address': 'Hãy nhập địa chỉ máy chủ syslog', 'Enter the collector address (https://…)': 'Hãy nhập địa chỉ bộ thu (https://…)',
+  'Guest accounts have no password': 'Tài khoản khách không có mật khẩu',
+  'Choose your own password first — your changes are kept here': 'Hãy đặt mật khẩu của bạn trước — thay đổi vẫn được giữ trên máy này',
+};

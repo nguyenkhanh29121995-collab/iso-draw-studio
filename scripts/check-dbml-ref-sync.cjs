@@ -1,0 +1,24 @@
+// Production core tests; can run with global TypeScript via NODE_PATH=$(npm root -g).
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const ts = require('typescript');
+require.extensions['.ts'] = (m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,f);
+const {createDocument}=require('../src/core/model.ts');
+const {pageFromDbml,refAtCaret,syncCanvasEdit}=require('../src/core/dbml/patch.ts');
+const {History,command}=require('../src/core/history.ts');
+const {parseDbml}=require('../src/core/dbml/parse.ts');
+const schema='Table DE_MASTER_DATA { id long [pk] }\nTable DE_CONDITION { field_id long\n operator_id long }\n';
+const ref=(column,op)=>`Ref: "DE_MASTER_DATA"."id" ${op} "DE_CONDITION"."${column}"`;
+const code=(a='<?',b='<?',reverse=false)=>schema+[ref('field_id',a),ref('operator_id',b)][reverse?'reverse':'slice']().join('\n');
+const edge=(p,c)=>p.edges.find(e=>e.target.portId==='#col:'+c);
+const heads=e=>[e.style.arrowStart,e.style.arrowEnd];
+let count=0;function test(n,f){f();count++;console.log('PASS',n)}
+function setup(){const doc=createDocument('Ref sync');const p=pageFromDbml(doc.pages[0],code()).page;doc.pages[0]=p;const a=edge(p,'field_id'),b=edge(p,'operator_id');Object.assign(a.style,{flow:true,flowSpeed:2.4});Object.assign(b.style,{flow:false,flowSpeed:1.7});p.timeline={duration:2000,loop:true,tracks:[{id:'a',kind:'connector',target:a.id,keys:[{at:0,value:0},{at:2000,value:1}]},{id:'b',kind:'connector',target:b.id,keys:[{at:0,value:0}]}]};return {doc,p,a,b}}
+for(const [op,expected] of [['<',['one','many']],['<?',['one','zeroMany']],['?<',['zeroOne','many']],['?<?',['zeroOne','zeroMany']],['>',['many','one']],['>?',['many','zeroOne']],['?>',['zeroMany','one']],['?>?',['zeroMany','zeroOne']],['-',['one','one']],['?-?',['zeroOne','zeroOne']],['<>',['many','many']],['?<>?',['zeroMany','zeroMany']]]) test('Ref '+op+' updates exact connector',()=>{const {p,a,b}=setup();const src=code(op);const next=pageFromDbml(p,src);assert.deepEqual(next.ast.errors,[]);const e=edge(next.page,'field_id');assert.deepEqual(heads(e),expected);assert.equal(e.id,a.id);assert.equal(e.style.flow,true);assert.equal(e.style.flowSpeed,2.4);assert.equal(edge(next.page,'operator_id'),b);assert.equal(next.page.timeline,p.timeline);assert.equal(refAtCaret(next.page,next.ast,src.indexOf(op,schema.length)).id,a.id)});
+test('parallel Refs reordered and both operators changed: preserve exact IDs and animation',()=>{const {p,a,b}=setup();const src=code('>','-',true),n=pageFromDbml(p,src).page;assert.equal(edge(n,'field_id').id,a.id);assert.equal(edge(n,'operator_id').id,b.id);assert.equal(edge(n,'field_id').style.flow,true);assert.equal(edge(n,'operator_id').style.flow,false);assert.deepEqual(heads(edge(n,'field_id')),['many','one']);assert.deepEqual(heads(edge(n,'operator_id')),['one','one']);assert.equal(n.timeline,p.timeline);});
+test('adding original Ref key after cardinality change does not duplicate ID',()=>{const {p,a}=setup();const n=pageFromDbml(p,code('>')).page;const r=pageFromDbml(n,code('>')+'\n'+ref('field_id','<?')).page;assert.equal(new Set(r.edges.map(e=>e.id)).size,r.edges.length);assert.equal(r.edges.find(e=>e.id===a.id).style.arrowStart,'many');assert.equal(r.timeline,p.timeline)});
+test('invalid text leaves last good arrows and cannot select a stale Ref',()=>{const {p}=setup();const src=code('!');const n=pageFromDbml(p,src);assert(n.ast.errors.length);assert.equal(n.page.edges,p.edges);assert.equal(refAtCaret(n.page,n.ast,src.indexOf('!')),undefined);assert.equal(n.page.timeline,p.timeline)});
+test('caret identifies second Ref; blank or table text does not select a Ref',()=>{const {p,b}=setup(),ast=parseDbml(p.dbml);assert.equal(refAtCaret(p,ast,p.dbml.lastIndexOf('operator_id')).id,b.id);assert.equal(refAtCaret(p,ast,2),undefined);});
+test('Inspector arrow changes write back to Ref then subsequent code edit updates arrows',()=>{const {p,a}=setup();const after={...p,edges:p.edges.map(e=>e.id===a.id?{...e,style:{...e.style,arrowStart:'zeroMany',arrowEnd:'zeroOne'}}:e)};const n=syncCanvasEdit(p,after);assert(n);assert.deepEqual(heads(edge(n,'field_id')),['zeroMany','zeroOne']);assert(n.dbml.includes('?>?'));const r=pageFromDbml(n,n.dbml.replace('?>?','-')).page;assert.deepEqual(heads(edge(r,'field_id')),['one','one']);assert.equal(edge(r,'field_id').id,a.id);assert.equal(r.timeline,p.timeline)});
+test('undo/redo keeps arrow heads, ID and animation',()=>{const {doc,p,a}=setup(),h=new History();const n=h.execute(doc,command('Edit DBML',d=>({...d,pages:[pageFromDbml(p,code('>')).page]})));assert.equal(edge(n.pages[0],'field_id').id,a.id);assert.deepEqual(h.undo(n).pages,doc.pages);assert.deepEqual(h.redo(doc).pages,n.pages)});
+console.log(`${count} Ref sync checks passed`);

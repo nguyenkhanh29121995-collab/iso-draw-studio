@@ -1,0 +1,20 @@
+const assert = require('node:assert/strict'), fs = require('node:fs'), ts = require('typescript');
+require.extensions['.ts'] = (m, f) => m._compile(ts.transpileModule(fs.readFileSync(f, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, f);
+const { startAdminPolling } = require('../src/ui/admin/polling.ts');
+const listeners = new Set(), timers = new Map(); let next = 0;
+global.document = { visibilityState: 'visible', addEventListener: (_, f) => listeners.add(f), removeEventListener: (_, f) => listeners.delete(f) };
+global.setInterval = (fn, ms) => { assert.equal(ms, 15000); timers.set(++next, fn); return next; };
+global.clearInterval = id => timers.delete(id);
+const tick = () => { for (const fn of timers.values()) fn(); };
+const visible = (state) => { document.visibilityState = state; for (const fn of listeners) fn(); };
+const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
+(async () => {
+  let calls = 0, resolve, reject, data = [], errors = [];
+  const stop = startAdminPolling(() => { calls++; return new Promise((a,b) => { resolve=a; reject=b; }); }, v => data.push(v), e => errors.push(e));
+  assert.equal(calls,1); tick(); tick(); assert.equal(calls,1); console.log('PASS immediate load / no overlap');
+  resolve(1); await flush(); tick(); assert.equal(calls,2); resolve(2); await flush(); assert.deepEqual(data,[1,2]); console.log('PASS periodic fresh samples');
+  visible('hidden'); tick(); assert.equal(calls,2); visible('visible'); assert.equal(calls,3); console.log('PASS hidden pause / visible refresh');
+  reject('offline'); await flush(); assert.deepEqual(errors,['offline']); assert.deepEqual(data,[1,2]); tick(); resolve(3); await flush(); assert.deepEqual(data,[1,2,3]); console.log('PASS failure / retry');
+  tick(); stop(); resolve(4); await flush(); tick(); assert.deepEqual(data,[1,2,3]); assert.equal(timers.size,0); assert.equal(listeners.size,0); console.log('PASS disposal / late response ignored');
+  const once = startAdminPolling(async () => 5, v => data.push(v), () => {}, null); await flush(); assert.equal(timers.size,0); assert.equal(data.at(-1),5); once(); console.log('PASS one-shot mode');
+})().catch(e => { console.error(e); process.exitCode=1; });

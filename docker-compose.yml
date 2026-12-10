@@ -1,0 +1,158 @@
+# docker compose up --build   →  http://localhost:8787
+# Images come from Docker Hub; set IMAGE_REGISTRY in .env to pull them from a mirror instead
+# (e.g. public.ecr.aws/docker/library/ — see .env.example).
+services:
+  db:
+    image: ${IMAGE_REGISTRY:-}postgres:16-alpine
+    environment:
+      POSTGRES_DB: isodraw
+      POSTGRES_USER: isodraw
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U isodraw -d isodraw"]
+      interval: 5s
+      retries: 10
+  cache:
+    image: ${IMAGE_REGISTRY:-}redis:7-alpine
+    command: ["redis-server", "--save", "", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+  app:
+    build:
+      context: .
+      args:
+        IMAGE_REGISTRY: ${IMAGE_REGISTRY:-}
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://isodraw:${POSTGRES_PASSWORD:-change-me}@db:5432/isodraw
+      REDIS_URL: redis://cache:6379
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8787}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # OAuth sign-in (optional): create an app at each provider and put the ids
+      # in a .env file next to this compose file. Redirect URI to register:
+      #   ${PUBLIC_URL}/api/auth/oauth/<google|facebook|github>/callback
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      FACEBOOK_CLIENT_ID: ${FACEBOOK_CLIENT_ID:-}
+      FACEBOOK_CLIENT_SECRET: ${FACEBOOK_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      # Password-reset email. Without SMTP_URL the reset link is printed to
+      # `docker compose logs app` instead of being emailed.
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-Iso Draw Studio <no-reply@localhost>}
+      # Comma-separated emails that may open the in-app Admin panel
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      # AI diagram generation (optional): the key stays server-side.
+      #   AI_PROVIDER=anthropic|openai · AI_MODEL overrides the default model
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      # /api/metrics scrape token (admins can always view); set DISABLE_CSP=true
+      # only if the Content-Security-Policy header breaks something for you.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      DISABLE_CSP: ${DISABLE_CSP:-false}
+      # Largest request body in MB (also caps backup restores from the Admin panel)
+      MAX_BODY_MB: ${MAX_BODY_MB:-15}
+      # Encrypts the secrets typed into the Admin panel (client secrets, LDAP / S3 passwords,
+      # alert webhook) in the database and in every backup: openssl rand -hex 32. Keep it safe —
+      # without it those secrets cannot be read back (the panel asks for them again).
+      SECRETS_KEY: ${SECRETS_KEY:-}
+      # Admin → Backup → Automatic backups → "A folder on the server" writes under this folder
+      BACKUP_DIR: /data/backups
+      # Admin → Security → admin addresses locked you out? Restart with ADMIN_IPS_OFF=true
+      ADMIN_IPS_OFF: ${ADMIN_IPS_OFF:-false}
+    volumes:
+      # a named volume (owned by the app's user); copy files out with
+      #   docker compose cp app:/data/backups ./app-backups   — or back up to S3 / MinIO instead
+      - app-backups:/data/backups
+    ports: ["8787:8787"]
+
+
+  # Daily database backups — ON by default (docker compose up -d starts it too).
+  # Dumps land in ./backups as isodraw-YYYY-MM-DD_HHMM.sql.gz. After every dump the
+  # file is checked (gzip -t) and RESTORED into a scratch database "isodraw_verify",
+  # which is counted and dropped again — so a broken backup shows up in
+  # `docker compose logs backup` the same day, not when you need it.
+  #   BACKUP_KEEP=14            how many dumps to keep
+  #   BACKUP_EVERY_HOURS=24     how often
+  #   BACKUP_VERIFY=true        restore check after each dump
+  # Turn it off with `docker compose up -d --scale backup=0`.
+  backup:
+    image: ${IMAGE_REGISTRY:-}postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      PGHOST: db
+      PGUSER: isodraw
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_EVERY_HOURS: ${BACKUP_EVERY_HOURS:-24}
+      BACKUP_VERIFY: ${BACKUP_VERIFY:-true}
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          f=/backups/isodraw-$$(date +%F_%H%M).sql.gz
+          if pg_dump isodraw | gzip > "$$f.tmp" && gzip -t "$$f.tmp"; then
+            mv "$$f.tmp" "$$f"; echo "[backup] wrote $$f ($$(du -h "$$f" | cut -f1))"
+            if [ "$$BACKUP_VERIFY" = "true" ]; then
+              psql -q -d isodraw -c 'DROP DATABASE IF EXISTS isodraw_verify' && psql -q -d isodraw -c 'CREATE DATABASE isodraw_verify' &&
+              if gunzip -c "$$f" | psql -q -v ON_ERROR_STOP=1 -d isodraw_verify > /dev/null; then
+                echo "[backup] restore check OK: $$(psql -tA -d isodraw_verify -c 'select count(*) from users') users, $$(psql -tA -d isodraw_verify -c 'select count(*) from projects') projects"
+              else
+                echo "[backup] RESTORE CHECK FAILED for $$f — investigate before relying on it"
+              fi
+              psql -q -d isodraw -c 'DROP DATABASE IF EXISTS isodraw_verify'
+            fi
+          else
+            rm -f "$$f.tmp"; echo "[backup] DUMP FAILED at $$(date)"
+          fi
+          ls -1t /backups/isodraw-*.sql.gz 2>/dev/null | tail -n +$$(($$BACKUP_KEEP + 1)) | xargs -r rm -f
+          sleep "$$(($$BACKUP_EVERY_HOURS * 3600))"
+        done
+
+  # Push ./backups to any remote rclone supports (S3, MinIO, Backblaze, Google
+  # Drive, SFTP, …): docker compose --profile backup-sync up -d
+  # Configure the remote entirely through RCLONE_CONFIG_* env vars — S3 example
+  # in .env:
+  #   RCLONE_CONFIG_REMOTE_TYPE=s3
+  #   RCLONE_CONFIG_REMOTE_PROVIDER=AWS            # Minio/Other for S3-compatibles
+  #   RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID=...
+  #   RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY=...
+  #   RCLONE_CONFIG_REMOTE_REGION=ap-southeast-1
+  #   RCLONE_CONFIG_REMOTE_ENDPOINT=               # set for MinIO/B2/Wasabi
+  #   BACKUP_REMOTE_PATH=remote:my-bucket/isodraw-backups
+  backup-sync:
+    image: rclone/rclone:latest
+    profiles: ["backup-sync"]
+    environment:
+      RCLONE_CONFIG_REMOTE_TYPE: ${RCLONE_CONFIG_REMOTE_TYPE:-s3}
+      RCLONE_CONFIG_REMOTE_PROVIDER: ${RCLONE_CONFIG_REMOTE_PROVIDER:-AWS}
+      RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID: ${RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY: ${RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY:-}
+      RCLONE_CONFIG_REMOTE_REGION: ${RCLONE_CONFIG_REMOTE_REGION:-}
+      RCLONE_CONFIG_REMOTE_ENDPOINT: ${RCLONE_CONFIG_REMOTE_ENDPOINT:-}
+    volumes:
+      - ./backups:/backups:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          rclone sync /backups "${BACKUP_REMOTE_PATH:-remote:isodraw-backups}" --include "isodraw-*.sql.gz" &&             echo "[backup-sync] synced to ${BACKUP_REMOTE_PATH:-remote:isodraw-backups}"
+          sleep 21600
+        done
+
+
+volumes:
+  pgdata:
+  app-backups:

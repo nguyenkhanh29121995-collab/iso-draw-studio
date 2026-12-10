@@ -1,0 +1,112 @@
+/* v1.34–1.35 · the simulation/timeline panel: dock layouts (bottom, top, left, right), the two tabs
+   and their shared box, and swapping the side panels. Moved out of 13-simulation.css in v1.36. */
+
+/* v1.34 · dock layout for the simulation panel: bottom (movable, as before), top, left, right */
+@media (min-width: 761px) {
+  .sim-dock.dock-top { top: 0; bottom: auto; padding: 8px 8px 0; align-items: flex-start; }
+  .sim-dock.dock-left, .sim-dock.dock-right { top: 0; bottom: var(--bar-h, 46px); width: auto; display: flex; align-items: stretch; padding: 8px; }
+  .sim-dock.dock-left { left: 0; right: auto; justify-content: flex-start; padding-right: 0; }
+  .sim-dock.dock-right { right: 0; left: auto; justify-content: flex-end; padding-left: 0; }
+  :is(.sim-dock.dock-left, .sim-dock.dock-right) .sim-panel { width: 420px; max-width: min(70vw, 100%); max-height: none; height: auto; }
+  :is(.sim-dock.dock-left, .sim-dock.dock-right) .sim-panel.form-open { height: auto; }
+  /* a side panel is narrow: the top bar wraps, the step strip scrolls, the form takes one column */
+  :is(.sim-dock.dock-left, .sim-dock.dock-right) .sim-form-b { grid-template-columns: 1fr 1fr; }
+  :is(.sim-dock.dock-left, .sim-dock.dock-right) .sim-chip { flex: 0 0 118px; }
+}
+
+/* v1.34 · dock layout for the timeline: bottom (movable), top, left, right */
+@media (min-width: 761px) {
+  .timeline.dock-top { top: 8px; bottom: auto; }
+  .timeline.dock-left, .timeline.dock-right { top: 8px; bottom: calc(var(--bar-h, 46px) + 8px); grid-template-rows: minmax(0, 1fr); }
+  .timeline.dock-left { right: auto; }
+  .timeline.dock-right { left: auto; justify-items: end; }
+  :is(.timeline.dock-left, .timeline.dock-right) .timeline-body { height: 100% !important; max-height: none !important; width: 540px; max-width: min(75vw, 100%); }
+  :is(.timeline.dock-left, .timeline.dock-right) .timeline-height-grip { display: none; }
+}
+
+/* v1.34 · the side panels can swap sides (Shapes on the right, Format on the left) on desktops */
+@media (min-width: 1081px) {
+  .work.swap-sides > .rail { order: 0; }
+  .work.swap-sides > .side { order: 10; }
+  .work.swap-sides > .panel-divider[data-panel="right"] { order: 20; }
+  .work.swap-sides > :is(.stage, .dbml-panel, .dbml-reopen) { order: 30; }
+  .work.swap-sides > .panel-divider[data-panel="left"] { order: 40; }
+  .work.swap-sides > .lib { order: 50; }
+}
+
+@media (min-width: 1081px) {
+  .work.swap-sides > .lib { border-right: 0; border-left: 1px solid var(--line); animation-name: slide-in-right; }
+  .work.swap-sides > .side { border-left: 0; border-right: 1px solid var(--line); animation-name: slide-in-left; }
+}
+.side-dock { flex: none; }
+@media (max-width: 1080px) { .side-dock { display: none; } }
+/* a panel docked on a side takes at most about half the canvas, so one on each side always fits */
+@media (min-width: 761px) {
+  .sim-dock:is(.dock-left, .dock-right) { max-width: 46%; }
+  :is(.timeline.dock-left, .timeline.dock-right) .timeline-body { min-width: 0 !important; }
+}
+
+/* room for the dock and close buttons — more specific than `.timeline-body .timeline-controls` (44px), which hid it */
+.timeline-body .timeline-controls.timeline-head { padding-right: 84px; }
+/* docked at the top, the simulation panel pushes the camera view picker below it */
+.stage:has(.sim-dock.dock-top .sim-panel) .camera-view-picker { top: calc(var(--sim-dock-h, 0px) + 10px); }
+
+/* v1.35 — simulation and timeline: one panel, two tabs */
+.motion-tabs { display: inline-flex; flex: none; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.motion-tabs button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: none;
+  color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.motion-tabs button:hover { color: var(--ink); }
+.motion-tabs button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .08), inset 0 0 0 1px var(--line); }
+.motion-tabs button:focus-visible { outline: 2px solid var(--accent, var(--teal)); outline-offset: 1px; }
+@media (pointer: coarse) { .motion-tabs button { height: 40px; } }
+/* the two tabs sit in exactly the same box: same insets as the simulation dock, same side width */
+@media (min-width: 761px) {
+  .timeline:not(.timeline-present) { left: 8px; right: 8px; }
+  /* v1.35.2: …but a side dock keeps only its own edge (the line above put a right-docked timeline on the left) */
+  .timeline.dock-left { right: auto; }
+  .timeline.dock-right { left: auto; }
+  .timeline:is(.dock-left, .dock-right) { max-width: calc(46% - 8px); }
+  :is(.sim-dock.dock-left, .sim-dock.dock-right) .sim-panel,
+  :is(.timeline.dock-left, .timeline.dock-right) .timeline-body { width: 460px; }
+}
+/* v1.35.2: the tab bar sits at the same spot in both tabs (the timeline row has a 7px gap, the simulation row 10px) */
+.timeline-head > .sim-grip + .motion-tabs { margin-left: 5px; }
+.timeline-head > .motion-tabs:first-child { margin-left: 2px; }
+
+/* v1.36.1 — one top-right corner for both tabs (dock, close), also when the page has no simulation yet;
+   the first row of each tab keeps clear of it */
+.motion-corner { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; align-items: center; gap: 2px; }
+.sim-panel > .sim-top, .sim-empty-top { padding-right: 84px; }
+.sim-panel.fixed-h > .motion-corner, .timeline-body > .motion-corner { top: 17px; }
+.sim-empty { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr; align-items: start; gap: 0 16px; padding: 0 0 14px; }
+.sim-empty > :is(.sim-empty-top, .timeline-height-grip) { grid-column: 1 / -1; }
+.sim-empty > .timeline-height-grip { justify-self: center; }
+.sim-empty > .sim-empty-top { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+.sim-empty > div:not(.sim-empty-top):not(.motion-corner) { padding-left: 16px; margin-top: 6px; }
+.sim-empty > .btn { align-self: start; margin: 6px 16px 0 0; }
+/* docked on a side there is no height grip above the first row */
+:is(.timeline.dock-left, .timeline.dock-right) .timeline-body > .motion-corner { top: 8px; }
+
+/* v1.37 · tablets: the motion panel (simulation + timeline, one .timeline since v1.35) and the empty-page card keep out
+   from under the side panels that float over the canvas there, as the page bar and the old simulation dock do */
+@media (min-width: 761px) and (max-width: 1080px) {
+  .work.has-right .stage .timeline { right: calc(min(var(--side-w), 86vw) + 12px); }
+  .work.has-left .stage .timeline { left: calc(min(var(--lib-w), 86vw) + 12px); }
+  .work.has-right .stage .canvas-empty { left: calc((100% - min(var(--side-w), 86vw)) / 2); width: min(440px, calc(100% - min(var(--side-w), 86vw) - 32px)); }
+}
+/* phones always show the motion panel as a bottom sheet, whatever its dock, so these are for larger screens */
+@media (min-width: 761px) {
+  /* v1.37 · the minimap sat under a motion panel docked at the bottom or on the right: it moves to the top corner, under
+     the camera picker (bottom dock, or floating where it opens), or to the left (right dock) */
+  .stage:has(> .timeline:is(.dock-bottom, .dock-float)) .minimap { bottom: auto; top: 56px; }
+  .stage:has(.ruler):has(> .timeline:is(.dock-bottom, .dock-float)) .minimap { top: 76px; }
+  .stage:has(> .timeline.dock-right) .minimap { right: auto; left: 12px; }
+  .stage:has(.ruler):has(> .timeline.dock-right) .minimap { left: 32px; }
+  /* v1.37 · the camera picker sat under a motion panel docked at the top or on the right: it moves to the free corner */
+  .stage:has(> .timeline.dock-right) .camera-view-picker { right: auto; left: 12px; }
+  .stage:has(> .timeline.dock-top) .camera-view-picker { top: auto; bottom: calc(var(--bar-h, 46px) + 12px); right: auto; left: 12px; }
+  .stage:has(.ruler):has(> .timeline:is(.dock-top, .dock-right)) .camera-view-picker { left: 32px; }
+  /* the empty-page card would sit under a motion panel docked at the top or on a side; with that panel open the page
+     is being animated, not started, so the card steps aside (it is back when the panel closes) */
+  .stage:has(> .timeline:is(.dock-top, .dock-left, .dock-right)) .canvas-empty { display: none; }
+}

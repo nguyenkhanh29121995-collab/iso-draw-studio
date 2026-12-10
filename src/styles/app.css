@@ -1,0 +1,22 @@
+/* Iso Draw Studio styles, split by area. ORDER MATTERS: later files override earlier ones
+ * (the theme layer and the responsive layer restyle the base rules). New rules go in the file of
+ * their area; cross-cutting fixes at the end of 08-features.css. */
+@import './parts/01-base.css';
+@import './parts/02-stage.css';
+@import './parts/03-menus-panels.css';
+@import './parts/04-labels-forms.css';
+@import './parts/05-palette-admin.css';
+@import './parts/06-theme.css';
+@import './parts/07-responsive.css';
+@import './parts/08-features.css';
+@import './parts/09-admin-v122.css';
+@import './parts/10-sharing-v124.css';
+
+@import './parts/11-admin-v125.css';
+@import './parts/12-ui-v128.css';
+@import './parts/13-simulation.css';
+@import './parts/14-panel-dock.css';
+@import './parts/15-admin-v134.css';
+@import './parts/16-shared-ui.css';
+@import './parts/17-ai-activity.css';
+@import './parts/18-v139.css';

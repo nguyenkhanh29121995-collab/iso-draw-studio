@@ -1,0 +1,15 @@
+node_modules
+dist
+test-results
+playwright-report
+*.local
+*.rdb
+
+# secrets — never in history (.env.example is the template)
+.env
+.env.*
+!.env.example
+# manual copies made before git existed
+backups/
+.idea/
+*.log

@@ -1,0 +1,122 @@
+/* v1.22 — Admin panel: grouped navigation with search, the paged Users list, servers / live rooms,
+ * storage, sign-in attempts, integrations, messages, branding; plus the forced-password dialog, the
+ * admin "look" banner and the organisation's logo. Loaded last: it may restyle earlier rules. */
+
+/* ---------------------------------------------------------------- navigation */
+.admin-nav { gap: 2px; }
+.admin-find { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 0 8px; border: 1.5px solid var(--line); border-radius: var(--r-sm); background: var(--paper); color: var(--muted); }
+.admin-find:focus-within { border-color: var(--accent-line, var(--ink-2)); color: var(--ink-2); }
+.admin-find input { flex: 1; border: 0; background: none; padding: 8px 0; min-width: 0; outline: none; font: inherit; font-size: 13px; color: var(--ink); }
+.admin-find .ib { width: 24px; height: 24px; }
+.nav-cat { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+.nav-cat-h { padding: 4px 12px 3px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.admin-nav .nav-none { padding: 6px 12px; margin: 0; }
+.admin-top .tagchip { margin-left: 2px; }
+
+/* auditors: every setting visible, none editable */
+.ro-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ro-fieldset:disabled :is(input, select, textarea, button, .pswitch) { cursor: not-allowed; }
+.ro-fieldset:disabled :is(input, select, textarea) { opacity: .75; }
+.ro-fieldset:disabled .btn { opacity: .5; }
+.ro-note { max-width: 1240px; margin: 0 auto 10px; display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--blue) 10%, var(--panel)); border: 1px solid color-mix(in srgb, var(--blue) 35%, var(--line)); color: var(--ink-2); font-size: 12.5px; }
+
+/* role chips */
+.tagchip.role-admin { border-color: var(--ink); color: var(--ink); }
+.tagchip.role-auditor { border-color: var(--blue); color: var(--blue); }
+.tagchip.role-support { border-color: var(--teal); color: var(--teal); }
+.tagchip.warn { border-color: #d39a2c; color: #9a6a12; background: #fff7e2; }
+[data-theme="dark"] .tagchip.warn { background: #3a3020; color: #e8c27a; }
+.tagchip.scope-admin { border-color: var(--danger); color: var(--danger); }
+.tagchip.scope-scim { border-color: var(--blue); color: var(--blue); }
+
+/* ---------------------------------------------------------------- users */
+.status-chips { padding: 0; margin: 4px 0 12px; gap: 6px; }
+.status-chips .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 11px; cursor: pointer; }
+.status-chips .chip.on { background: var(--accent-soft, #e5f2eb); color: var(--accent-ink, #003f46); border-color: var(--accent-line, #8dbfbc); font-weight: 650; }
+.status-chips .chip.warn:not(.on) .chip-n { color: #9a6a12; }
+.chip-n { min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--panel-2); font-size: 10.5px; font-weight: 700; text-align: center; line-height: 16px; }
+.chip.on .chip-n { background: var(--panel); }
+.users-tools { flex-wrap: wrap; gap: 8px; }
+.users-tools .admin-search.inline { flex: 1 1 220px; max-width: 340px; }
+.acts.pager { margin-top: 10px; }
+
+/* ---------------------------------------------------------------- servers, rooms, storage */
+.atable td.nowrap { white-space: nowrap; }
+.atable td.nowrap .btn + .btn { margin-left: 4px; }
+.atable tr.dim td { opacity: .55; }
+.atable tr.hot td { color: var(--danger); font-weight: 600; }
+.stack-bar { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--line); margin: 4px 0 6px; }
+.stack-bar span { display: block; height: 100%; }
+.sb-p { background: var(--lime-2); } .sb-b { background: var(--teal); } .sb-v { background: var(--blue); }
+.stack-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }
+.stack-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 3px; }
+.signins .acts { flex-wrap: wrap; }
+.signins .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.warn-box { display: flex; align-items: flex-start; gap: 6px; padding: 8px 10px; border-radius: var(--r-sm); background: #fff3ea; border: 1px solid #f0b48f; color: #8a3a10; }
+[data-theme="dark"] .warn-box { background: #3a2a20; border-color: #7a4a2c; color: #f0c0a0; }
+.ok-text { color: var(--sel); } .err-text { color: var(--danger); }
+
+/* ---------------------------------------------------------------- integrations */
+.token-new { flex-wrap: wrap; }
+.token-new .admin-search.inline { flex: 1 1 220px; max-width: 320px; }
+.cat-picks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.cat-picks .au-feat { margin: 0; }
+.hook-edit { border: 1.5px dashed var(--line); border-radius: var(--r-sm); padding: 10px 12px; margin: 6px 0 10px; }
+.hook-list { display: flex; flex-direction: column; gap: 8px; }
+.hook-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); }
+.hook-row.off { opacity: .6; }
+.hook-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hook-main .mono { word-break: break-all; }
+.hook-main .tagchip { margin: 0 4px 0 0; }
+.hook-acts { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; max-width: 300px; }
+.ok-box .acts input.mono, .afield .acts input.mono { flex: 1; min-width: 0; }
+
+/* ---------------------------------------------------------------- branding */
+.pic-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pic-preview { width: 56px; height: 40px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: var(--r-sm); background:
+  repeating-conic-gradient(var(--panel-2) 0% 25%, var(--panel) 0% 50%) 50% / 12px 12px; color: var(--muted); overflow: hidden; }
+.pic-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+input[type="color"] { width: 40px; height: 32px; padding: 2px; cursor: pointer; }
+.color-hex { width: 96px; }
+.brand-sample { display: inline-flex; align-items: center; padding: 5px 14px; border: 1px solid var(--ext-ink, #2b2a27); border-radius: 8px; font-weight: 700; font-size: 12.5px; box-shadow: 2px 2px 0 var(--ext-ink, #2b2a27); }
+.topbar .brand .logo { display: inline-flex; align-items: center; }
+.brand-img { display: block; width: auto; object-fit: contain; }
+.signin-logo { display: flex; justify-content: center; margin: 2px 0 10px; }
+.signin-note { margin: 0 0 12px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--panel-2); font-size: 12.5px; color: var(--ink-2); text-align: center; }
+.signin-links { text-align: center; margin: 12px 0 0; }
+.acct-data { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); }
+
+/* ---------------------------------------------------------------- messages */
+.recips { font-size: 15px; }
+
+/* ---------------------------------------------------------------- around the app */
+.ro-banner.inspect-banner { background: #e8f0ff; color: #1d3c7a; border-color: #9db6ea; max-width: min(92vw, 900px); border-radius: 12px; flex-wrap: wrap; justify-content: center; }
+.ro-banner.inspect-banner span { min-width: 0; }
+[data-theme="dark"] .ro-banner.inspect-banner { background: #1f2a40; color: #b9cdf5; border-color: #3a5388; }
+.forced-pw { z-index: var(--z-blocking); }
+.forced-pw .dlg { max-width: 420px; }
+.forced-pw header b { display: inline-flex; align-items: center; gap: 6px; }
+.notif.warn .av { background: #fff1d6; color: #9a6a12; }
+.notif-long { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---------------------------------------------------------------- phones */
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
+  .nav-cat { display: contents; }
+  .nav-cat-h { display: none; }
+  .admin-find { margin: 0; flex: none; width: 150px; }
+  .signins .two-col { grid-template-columns: 1fr; }
+  .hook-row { flex-direction: column; }
+  .hook-acts { justify-content: flex-start; max-width: none; }
+  .status-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .status-chips .chip { flex: none; }
+  .ro-banner.inspect-banner { top: auto; bottom: 64px; }
+}
+
+/* icons inside chips and notes sit on the text line */
+.tagchip svg, .ok-box p > svg, .warn-box > svg, .ro-note > svg { display: inline-block; flex: none; vertical-align: -2px; margin-right: 3px; }
+.ok-box p { display: flex; align-items: center; gap: 4px; }
+.ro-banner.inspect-banner { text-align: left; justify-content: flex-start; }
+
+/* v1.23: restore progress under the confirm buttons */
+.restore-progress { display: block; width: 100%; height: 6px; margin-top: 8px; accent-color: var(--accent); }
