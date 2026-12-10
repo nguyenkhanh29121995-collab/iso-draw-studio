@@ -28,7 +28,7 @@ import { placeTitle, projectedBox, projectedFaceMatrix, RectGrid, segmentGrid, t
 import { faceLabelLayout } from './faceLabel';
 import { shapeDef } from '../core/shapes';
 import { gridSpanForView } from './grid';
-import { S, SHARED, batchDetails, buildNode, disposeTree, edgesOf, setMaterialKeeper, onTextureReady, setArtStyle, setDetailLite } from './shapes3d';
+import { S, SHARED, batchDetails, buildNode, disposeTree, edgesOf, iconTexture, setMaterialKeeper, onTextureReady, setArtStyle, setDetailLite } from './shapes3d';
 import { isSolidIcon, onIconsChange } from '../core/icons';
 import { StaticBatcher } from './staticBatch';
 import type { SimLayer, SimRuntime } from './simLayer';
@@ -504,6 +504,8 @@ export class SceneRenderer {
       const st = this.inputState; if (!st) return;
       let any = false;
       for (const n of st.page.nodes) if (isSolidIcon(n.icon)) { const e = this.nodes.get(n.id); if (e) { e.sig = ''; any = true; } }
+      // connectors whose packet icon was not loaded yet were drawn with dots
+      for (const ed of st.page.edges) if (ed.style.flowIcon) { const e = this.edges.get(ed.id); if (e) { e.sig = ''; any = true; } }
       if (any) { this.iconsStale = true; this.setState(st); }
     });
     this.resize();
@@ -1207,12 +1209,24 @@ export class SceneRenderer {
     const down = this.isDown(s, e);
     const pm = new THREE.MeshBasicMaterial({ color: down ? '#e0533f' : color });
     const k = len > 0 ? Math.max(2, Math.min(8, Math.round(len / 2))) : 0;
-    for (let i = 0; i < k; i++) { const p = new THREE.Object3D(); p.userData.baseScale = .6 + e.style.width * .15; p.scale.setScalar(p.userData.baseScale); p.visible = flowOn; p.userData.o = i / k; packets.push(p); }
-    if (k) { const holder = new THREE.Mesh(SceneRenderer.pktGeo, pm); holder.visible = false; holder.userData.packets = true; g.add(holder); }
+    // An icon packet (style.flowIcon) is a camera-facing sprite in the connector's colour; it is
+    // drawn on its own (sprites never join the static batch nor the instanced dots).
+    const iconTex = e.style.flowIcon ? iconTexture(e.style.flowIcon, down ? '#e0533f' : color) : null;
+    const sprites: THREE.Sprite[] = [];
+    for (let i = 0; i < k; i++) {
+      let p: THREE.Object3D;
+      if (iconTex) {
+        const sm = new THREE.SpriteMaterial({ map: iconTex, transparent: true, depthTest: false, depthWrite: false });
+        p = new THREE.Sprite(sm); SHARED.add((p as THREE.Sprite).geometry); p.renderOrder = 20; p.userData.baseScale = (16 + e.style.width * 2) * S; sprites.push(p as THREE.Sprite);
+      } else { p = new THREE.Object3D(); p.userData.baseScale = .6 + e.style.width * .15; }
+      p.scale.setScalar(p.userData.baseScale); p.visible = flowOn; p.userData.o = i / k; packets.push(p);
+    }
+    if (k && !iconTex) { const holder = new THREE.Mesh(SceneRenderer.pktGeo, pm); holder.visible = false; holder.userData.packets = true; g.add(holder); }
     // the line's own pieces (segments of one colour, dashes) are drawn as one batch per kind
     batchDetails(g, 2, false);
+    for (const sp of sprites) { sp.userData.packets = true; g.add(sp); }
     this.edgesG.add(g);
-    const entry: EdgeEntry = { sig, group: g, pts, cum: pcum, len, packets, pm: k ? pm : undefined, flow: flowOn, speed: e.style.flowSpeed, direction: flowDirection(e.style), label };
+    const entry: EdgeEntry = { sig, group: g, pts, cum: pcum, len, packets, pm: k && !iconTex ? pm : undefined, flow: flowOn, speed: e.style.flowSpeed, direction: flowDirection(e.style), label };
     this.packetsDirty = true;
     return entry;
   }

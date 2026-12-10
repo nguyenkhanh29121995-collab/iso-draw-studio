@@ -29,6 +29,8 @@ export const VI_EDITOR: Record<string, string> = {
   'All tags': 'Mọi tag',
   'Animate connector flow': 'Hiệu ứng chạy trên connector',
   'Animated packets': 'Gói tin chuyển động',
+  'Packet icon': 'Icon gói tin',
+  'The icon that runs along the connector instead of the dot (∅: the dot).': 'Icon chạy dọc đường nối thay cho dấu chấm (∅: dùng dấu chấm).',
   'Auto layout': 'Tự động bố cục',
   'Auto layout (selection)': 'Tự động bố cục (vùng chọn)',
   'Auto-fit inside shape': 'Tự co chữ trong khối',

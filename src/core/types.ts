@@ -240,6 +240,8 @@ export interface EdgeStyle {
   arrowEnd: ArrowHead;
   flow: boolean;
   flowSpeed: number;
+  /** Icon (a key of ICONS) carried along the connector instead of the round packet; unset: the dot. */
+  flowIcon?: string;
   opacity: number;
 }
 

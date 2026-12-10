@@ -756,6 +756,14 @@ function EdgeStyleTab({ edges }: { edges: DiagramEdge[] }) {
         <label className="chk"><input type="checkbox" checked={s.flow} onChange={(ev) => upd({ flow: ev.target.checked })} /><span>{tr('Animated packets')}</span></label>
         <div className="row2"><span className="lbl">{tr('Speed')}</span><Slider label="Flow speed" value={s.flowSpeed} min={.2} max={3} step={.1} onChange={(v) => live('Flow speed', setEdgeStyle(pid, ids, { flowSpeed: v }))} onCommit={liveEnd} /><span className="lbl">{s.flowSpeed.toFixed(1)}×</span></div>
       </Section>
+      <Section title={tr('Packet icon')} defaultOpen={!!s.flowIcon}>
+        <p className="muted small">{tr('The icon that runs along the connector instead of the dot (∅: the dot).')}</p>
+        <IconPicker value={s.flowIcon} onPick={(ic) => st().run(updateEdges(pid, ids, (x) => {
+          const style = { ...x.style };
+          if (ic) { style.flowIcon = ic; style.flow = true; } else delete style.flowIcon;
+          x.style = style;
+        }, 'Packet icon'))} />
+      </Section>
       <div className="acts">
         <button type="button" className="btn" onClick={A.reverse}>⇄ {tr('Reverse')}</button>
         <button type="button" className="btn" onClick={A.resetWaypoints} disabled={!edges.some((x) => x.waypoints.length)}>{tr('Reset waypoints')}</button>

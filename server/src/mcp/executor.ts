@@ -377,7 +377,7 @@ export function addConnectors(doc: Doc, args: J): WriteResult {
   return { doc: withPage(doc, { ...page, edges: [...page.edges, ...made] }), pageId: page.id, targets: made.map((e) => e.id), change, focus: lastTarget ? centre(lastTarget) : undefined,
     result: { pageId: page.id, created: made.map(briefEdge) } };
 }
-interface EdgePatch { id: string; label?: string | null; dashed?: boolean; color?: string; flow?: boolean }
+interface EdgePatch { id: string; label?: string | null; dashed?: boolean; color?: string; flow?: boolean; flowIcon?: string | null }
 export function updateConnectors(doc: Doc, args: J): WriteResult {
   const page = pageOf(doc, args.pageId), patches = new Map(list<EdgePatch>(args.updates, 'updates').map((p) => [String(p.id), p]));
   for (const id of patches.keys()) if (!page.edges.some((e) => e.id === id)) throw new ToolError(`No connector "${id}" on page "${page.name}"`, 'not_found');
@@ -385,8 +385,10 @@ export function updateConnectors(doc: Doc, args: J): WriteResult {
   const edges = page.edges.map((e) => {
     const p = patches.get(e.id); if (!p) return e;
     const m: Edge = { ...e, ...(p.label !== undefined ? { label: p.label === null ? undefined : str(p.label, 'label', 200) } : {}),
-      style: { ...e.style, ...(p.dashed !== undefined ? { dash: p.dashed ? 'dashed' : 'solid' } : {}), ...(color(p.color, 'color') ? { color: p.color } : {}), ...(p.flow !== undefined ? { flow: !!p.flow } : {}) } };
+      style: { ...e.style, ...(p.dashed !== undefined ? { dash: p.dashed ? 'dashed' : 'solid' } : {}), ...(color(p.color, 'color') ? { color: p.color } : {}), ...(p.flow !== undefined ? { flow: !!p.flow } : {}),
+        ...(p.flowIcon ? { flowIcon: str(p.flowIcon, 'flowIcon', 80), flow: p.flow ?? true } : {}) } };
     if (m.label === undefined) delete m.label;
+    if (p.flowIcon === null) delete (m.style as { flowIcon?: string }).flowIcon;
     change.edges[e.id] = { before: e, after: m };
     return m;
   });
