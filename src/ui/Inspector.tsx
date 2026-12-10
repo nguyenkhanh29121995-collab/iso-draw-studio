@@ -732,6 +732,11 @@ function ActionsEditor({ node }: { node: DiagramNode }) {
 function EdgeStyleTab({ edges }: { edges: DiagramEdge[] }) {
   const e = edges[0], pid = st().pageId, ids = edges.map((x) => x.id), s = e.style;
   const upd = (p: Partial<DiagramEdge['style']>) => st().run(setEdgeStyle(pid, ids, p));
+  const setFlowColor = (c?: string) => st().run(updateEdges(pid, ids, (x) => {
+    const style = { ...x.style };
+    if (c) style.flowColor = c; else delete style.flowColor;
+    x.style = style;
+  }, 'Packet colour'));
   const heads: [string, string][] = [['none', 'None'], ['arrow', 'Arrow'], ['triangle', 'Open'], ['diamond', 'Diamond'], ['circle', 'Circle'],
     ['one', 'ER: one'], ['oneOne', 'ER: exactly one'], ['zeroOne', 'ER: zero or one'], ['many', 'ER: many'], ['oneMany', 'ER: one or many'], ['zeroMany', 'ER: zero or many']];
   return (
@@ -755,6 +760,9 @@ function EdgeStyleTab({ edges }: { edges: DiagramEdge[] }) {
       <Section title={tr('Flow animation')}>
         <label className="chk"><input type="checkbox" checked={s.flow} onChange={(ev) => upd({ flow: ev.target.checked })} /><span>{tr('Animated packets')}</span></label>
         <div className="row2"><span className="lbl">{tr('Speed')}</span><Slider label="Flow speed" value={s.flowSpeed} min={.2} max={3} step={.1} onChange={(v) => live('Flow speed', setEdgeStyle(pid, ids, { flowSpeed: v }))} onCommit={liveEnd} /><span className="lbl">{s.flowSpeed.toFixed(1)}×</span></div>
+        <ColorRow label="Packet colour" enabled={!!s.flowColor} color={s.flowColor ?? s.color}
+          onToggle={(on) => setFlowColor(on ? s.flowColor ?? s.color : undefined)} onColor={(c) => setFlowColor(c)} />
+        {s.flowColor && <Swatches value={s.flowColor} colors={['#ffffff', '#f2c94c', '#3d6fd6', '#0ea59a', '#7a5cc7', '#e0873f', '#d8442f', '#4f9a3a']} onPick={(c) => setFlowColor(c)} />}
       </Section>
       <Section title={tr('Packet icon')} defaultOpen={!!s.flowIcon}>
         <p className="muted small">{tr('The icon that runs along the connector instead of the dot (∅: the dot).')}</p>

@@ -102,7 +102,8 @@ const connectorSpec = z.object({
   sourcePort: z.string().optional().describe('n, e, s, w (or n-25, e-75…)'), targetPort: z.string().optional()
 });
 const connectorUpdate = z.object({ id: z.string(), label: z.string().nullable().optional(), dashed: z.boolean().optional(), color: hex.optional(), flow: z.boolean().optional(),
-  flowIcon: z.string().max(80).nullable().optional().describe('icon name (as list_shape_types / block icons) that runs along the connector instead of the dot; null: back to the dot') });
+  flowIcon: z.string().max(80).nullable().optional().describe('icon name (as list_shape_types / block icons) that runs along the connector instead of the dot; null: back to the dot'),
+  flowColor: hex.nullable().optional().describe('colour of the moving icon / dot; null: the connector colour') });
 
 function createServer() {
   const server = new McpServer({ name: 'isodraw-mcp-server', version: '1.39.0' }, {
@@ -208,7 +209,7 @@ function createServer() {
     projectId, pageId,
     connectors: z.array(connectorSpec).min(1).max(200)
   });
-  reg('update_connectors', 'Update connectors', 'Changes the label, colour, dashes or flow animation of connectors (flowIcon: an icon carried along instead of the dot).', {
+  reg('update_connectors', 'Update connectors', 'Changes the label, colour, dashes or flow animation of connectors (flowIcon: an icon carried along instead of the dot; flowColor: its colour).', {
     projectId, pageId,
     updates: z.array(connectorUpdate).min(1).max(200)
   });

@@ -63,6 +63,7 @@ export const VI: Record<string, string> = {
   'Animated connector flow': 'Hiệu ứng chạy trên connector',
   'Animated packets': 'Gói tin chuyển động',
   'Packet icon': 'Icon gói tin',
+  'Packet colour': 'Màu gói tin',
   'The icon that runs along the connector instead of the dot (∅: the dot).': 'Icon chạy dọc đường nối thay cho dấu chấm (∅: dùng dấu chấm).',
   'Anime (cel shading)': 'Anime (cel shading)',
   'Application': 'Ứng dụng',

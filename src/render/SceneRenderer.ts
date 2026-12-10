@@ -1207,11 +1207,12 @@ export class SceneRenderer {
     // containing a timeline must not disable ordinary connector animation.
     const flowOn = len > 0 && s.flow && e.style.flow && !this.srcDown(s, e);
     const down = this.isDown(s, e);
-    const pm = new THREE.MeshBasicMaterial({ color: down ? '#e0533f' : color });
+    const packetColor = down ? '#e0533f' : e.style.flowColor && !sel ? e.style.flowColor : color;
+    const pm = new THREE.MeshBasicMaterial({ color: packetColor });
     const k = len > 0 ? Math.max(2, Math.min(8, Math.round(len / 2))) : 0;
     // An icon packet (style.flowIcon) is a camera-facing sprite in the connector's colour; it is
     // drawn on its own (sprites never join the static batch nor the instanced dots).
-    const iconTex = e.style.flowIcon ? iconTexture(e.style.flowIcon, down ? '#e0533f' : color) : null;
+    const iconTex = e.style.flowIcon ? iconTexture(e.style.flowIcon, packetColor) : null;
     const sprites: THREE.Sprite[] = [];
     for (let i = 0; i < k; i++) {
       let p: THREE.Object3D;

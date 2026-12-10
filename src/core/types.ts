@@ -242,6 +242,8 @@ export interface EdgeStyle {
   flowSpeed: number;
   /** Icon (a key of ICONS) carried along the connector instead of the round packet; unset: the dot. */
   flowIcon?: string;
+  /** Colour of the moving icon / dot; unset: the connector's own colour. */
+  flowColor?: string;
   opacity: number;
 }
 
