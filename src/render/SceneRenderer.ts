@@ -2415,7 +2415,7 @@ export class SceneRenderer {
     }
   }
 
-  private flatSlots?: { nodes: DiagramNode[]; edges: unknown[]; key: string; complete: boolean; slots: Map<Id, Vec2>; rects: Map<Id, Rect> };
+  private flatSlots?: { nodes: DiagramNode[]; edges: unknown[]; key: string; zoom: number; complete: boolean; slots: Map<Id, Vec2>; rects: Map<Id, Rect> };
   /**
    * v1.39.3: the slot 2D's collision avoidance picks for each Above / Below title, as a shift in plane
    * units from its default place (centred, just past the block). It runs the same placeTitle on the
@@ -2429,8 +2429,14 @@ export class SceneRenderer {
   private flatTitleSlots(s: RenderState, key: string, rects: true): Map<Id, Rect>;
   private flatTitleSlots(s: RenderState, key: string, rects = false): Map<Id, Vec2> | Map<Id, Rect> {
     const c = this.flatSlots;
-    if (c && c.nodes === s.page.nodes && c.edges === s.page.edges && (c.complete || c.key === key)) return rects ? c.rects : c.slots;
-    const z = Math.max(.01, this.view.zoom), slots = new Map<Id, Vec2>(), placedRects = new Map<Id, Rect>();
+    // (the zoom counts: titles keep their size on screen, so on the plan they grow as the view zooms out —
+    // slots measured at another zoom put a title where 2D does not, and it slid there, then back)
+    const z = Math.max(.01, this.view.zoom);
+    // (3D only needs the side a title takes: a looser match keeps a zoom gesture from re-measuring every frame;
+    // the 3D → 2D glide must land exactly where 2D draws)
+    const tol = rects ? 1e-3 : 0.15;
+    if (c && c.nodes === s.page.nodes && c.edges === s.page.edges && Math.abs(c.zoom - z) < z * tol && (c.complete || c.key === key)) return rects ? c.rects : c.slots;
+    const slots = new Map<Id, Vec2>(), placedRects = new Map<Id, Rect>();
     let complete = true;
     const solid: { id: Id; rect: Rect }[] = [], reserved: Rect[] = [];
     const titles: { id: Id; body: Rect; box: Rect; mode: 'below' | 'above'; pin: Vec2 }[] = [];
@@ -2485,7 +2491,7 @@ export class SceneRenderer {
       placedRects.set(id, placed);
       reserved.push(placed); labelGrid.insert(placed, placed);
     }
-    this.flatSlots = { nodes: s.page.nodes, edges: s.page.edges, key, complete, slots, rects: placedRects };
+    this.flatSlots = { nodes: s.page.nodes, edges: s.page.edges, key, zoom: z, complete, slots, rects: placedRects };
     return rects ? placedRects : slots;
   }
 

@@ -68,8 +68,8 @@ export function redact(v: unknown, depth = 0): unknown {
   return v;
 }
 
-const READS = new Set(['list_projects', 'get_project', 'get_page', 'find_blocks', 'list_shape_types', 'get_activity']);
-const WRITES = new Set(['edit_diagram', 'add_page', 'rename_page', 'delete_page', 'duplicate_page', 'rename_project', 'extract_subprocess', 'add_blocks', 'update_blocks', 'move_blocks', 'delete_blocks', 'add_connectors', 'update_connectors', 'delete_connectors', 'auto_layout']);
+const READS = new Set(['list_projects', 'get_project', 'get_page', 'find_blocks', 'list_shape_types', 'get_activity', 'get_simulation']);
+const WRITES = new Set(['edit_diagram', 'add_page', 'rename_page', 'delete_page', 'duplicate_page', 'rename_project', 'extract_subprocess', 'set_simulation', 'set_timeline', 'add_blocks', 'update_blocks', 'move_blocks', 'delete_blocks', 'add_connectors', 'update_connectors', 'delete_connectors', 'auto_layout']);
 /** v1.39.3: Claude talking to the person watching: no project is read or changed */
 const NOTES = new Set(['share_plan']);
 /** v1.39.3: makes a project (not a change inside one) */
@@ -98,6 +98,9 @@ function summarize(tool: string, input: Record<string, unknown> | null, targets:
     case 'add_page': return `Add page “${String(input?.name ?? '')}”`;
     case 'rename_page': return `Rename a page to “${String(input?.name ?? '')}”`;
     case 'delete_page': return 'Delete a page';
+    case 'set_simulation': return input?.simulation === null ? 'Remove the simulation' : 'Write the simulation';
+    case 'set_timeline': return input?.timeline === null ? 'Remove the timeline' : 'Write the timeline';
+    case 'get_simulation': return 'Read the simulation';
     case 'duplicate_page': return 'Copy a page';
     case 'rename_project': return `Rename the project to “${String(input?.name ?? '')}”`;
     case 'extract_subprocess': return `Make sub-process “${String(input?.name ?? '')}”`;
@@ -261,6 +264,8 @@ export function createMcpService(d: McpDeps) {
         : tool === 'duplicate_page' ? X.duplicatePage(D, args)
         : tool === 'rename_project' ? X.renameProject(D, args)
         : tool === 'extract_subprocess' ? X.extractSubprocess(D, args)
+        : tool === 'set_simulation' ? X.setSimulation(D, args)
+        : tool === 'set_timeline' ? X.setTimeline(D, args)
         : tool === 'add_blocks' ? X.addBlocks(D, args, allow)
         : tool === 'update_blocks' ? X.updateBlocks(D, args, allow)
         : tool === 'move_blocks' ? X.moveBlocks(D, args)
@@ -316,6 +321,7 @@ export function createMcpService(d: McpDeps) {
     const doc = await d.collab.read(projectId) as unknown as Parameters<typeof X.getPage>[0];
     const r = tool === 'get_project' ? X.getProject(doc, (await d.projectName(projectId)) ?? '')
       : tool === 'get_page' ? X.getPage(doc, args)
+      : tool === 'get_simulation' ? X.getSimulation(doc, args)
       : X.findBlocks(doc, args);
     return { projectId, pageId: r.pageId ?? null, targets: r.targets ?? [], result: r.result };
   }

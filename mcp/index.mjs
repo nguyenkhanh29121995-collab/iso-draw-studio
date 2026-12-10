@@ -90,6 +90,9 @@ const blockUpdate = z.object({
   fill: hex.optional(), stroke: hex.optional(), width: z.number().optional(), height: z.number().optional(),
   status: z.enum(['ok', 'down']).optional(), meter: z.number().min(0).max(100).nullable().optional(), icon: z.string().optional(),
   link: z.string().nullable().optional().describe('Opens another page when clicked (a sub-process / drill-down): the page id or name; or an http(s) address; null removes it'),
+  effect: z.enum(['none', 'float', 'pulse', 'spin', 'sway', 'bounce', 'alert']).optional().describe('A looping effect on the block (alert flashes when its meter is high or it is down)'),
+  animation: z.object({ preset: z.enum(['pulse', 'bounce']).optional(), duration: z.number().optional(), delay: z.number().optional(), easing: z.enum(['linear', 'easeInOut']).optional(), loop: z.boolean().optional() })
+    .nullable().optional().describe('A one-off entrance animation; null removes it'),
   tags: z.array(z.string()).optional(), data: z.record(z.string(), z.string()).optional()
 });
 const moveSpec = z.object({ id: z.string(), x: z.number().optional(), y: z.number().optional(), dx: z.number().optional(), dy: z.number().optional() });
@@ -112,7 +115,9 @@ function createServer() {
       + 'If a call says the session was stopped or the person declined, stop and ask them. Shape types: list_shape_types. '
       + 'The person WATCHES you work and cannot see your reasoning, so narrate, in their language: before the first change call share_plan '
       + 'with your plan (`steps`, one short line each) and what you are thinking (`thought`); at each new step call share_plan with `step` and `thought`; '
-      + 'give every call a `why` (one sentence); when finished call share_plan with done: true and a one-line summary.'
+      + 'give every call a `why` (one sentence); when finished call share_plan with done: true and a one-line summary. '
+      + 'A page grown too big (more than ~25 blocks): extract_subprocess moves a group of blocks to its own linked page. auto_layout handles loops back. '
+      + 'Motion: set_simulation (a step-by-step story with packets along connectors), set_timeline (keyframes), update_blocks effect / animation.'
   });
   // v1.39.3: every call can carry `why` — Claude's own words for the person watching, shown next to its cursor
   const why = z.string().max(300).optional().describe('One short sentence for the person watching, in their language: what this call does and why. Shown live next to your cursor and in their activity panel.');
@@ -156,6 +161,25 @@ function createServer() {
   reg('rename_page', 'Rename a page', 'Renames a page of the project.', { projectId, pageId: z.string().describe('Page id or current name'), name: z.string().min(1).max(120) });
   reg('delete_page', 'Delete a page', 'Deletes a page (not the last one). A page with blocks waits for the person to approve it. Undo puts it back.', { projectId, pageId: z.string().describe('Page id or name') }, false, true);
   reg('duplicate_page', 'Copy a page', 'Copies a page with all its blocks and connectors (fresh ids), placed right after it.', { projectId, pageId: z.string().describe('Page id or name'), name: z.string().min(1).max(120).optional() });
+  reg('get_simulation', 'Read the simulation and timeline', 'A page\'s step-by-step simulation and keyframe timeline as stored (null when it has none). Read it before changing them.', { projectId, pageId: z.string().optional() }, true);
+  reg('set_simulation', 'Write the simulation', 'REPLACES the page\'s step-by-step simulation (the Simulate panel; null removes it). One undo step. Shape: '
+    + '{ name?, autoAdvance (default true), loop?, appear?: rise|pop|fade|draw|none, focusColor?: "#rrggbb", steps: [ { title, durationMs (400–120000, default 4000), '
+    + 'tag?: { text, tone: neutral|good|warn|bad|info }, explanation? (the guide text), callouts?: [{ kind: insight|warning|tip, text }], '
+    + 'focusIds?: [block or connector ids lit by the spotlight], '
+    + 'changes?: [{ targetId (block or connector id), prop, value, atMs? }] — block props: state (normal|hot|down|starting), meter (0–100), effect (none|float|pulse|spin|sway|bounce|alert), '
+    + 'fill ("#hex"), label, sublabel, hidden (true/false, with fx?: rise|pop|fade|draw|none), count, detail, opacity (0–1); connector props: line (normal|dashed|off|heartbeat|cut|error), edgeLabel, edgeColor, edgeWidth. '
+    + 'Changes add up: a step keeps what earlier steps did. '
+    + 'flows?: [{ route: [connector ids in walking order], kind: request|response|heartbeat|slow|write|invalidate|message|error|push|empty, intervalMs, speed (1 = normal), '
+    + 'back?, onArrival?: none|success|fail|reply|enqueue, label? ("GET /loan"), carrier?: packet|actor|doc|mail, arrivalText?, replyLabel? }], '
+    + 'metrics?: [{ label, value, tone? }], annotations?: [{ anchorId?, text, tone? }] } ] }. Ids are filled in for you; every id you give must be on the page (get_page).', {
+    projectId, pageId: z.string().optional(), simulation: z.union([z.record(z.string(), z.unknown()), z.null()]).describe('The whole simulation, or null to remove it')
+  });
+  reg('set_timeline', 'Write the timeline', 'REPLACES the page\'s keyframe timeline (null removes it). One undo step. Shape: { duration (ms), loop?, tracks: [ '
+    + '{ id, kind: shape|connector|spotlight, target (block / connector id), easing?: linear|easeIn|easeOut|easeInOut, keys: [{ at (ms), value }] } '
+    + '— value: opacity 0–1 for connector / spotlight, 0–4 for a block (0 hidden, 1 shown, above 1 grown); '
+    + 'or { id, kind: camera, keys: [{ at, value: { x, y, zoom, az, el } }] } ] }.', {
+    projectId, pageId: z.string().optional(), timeline: z.union([z.record(z.string(), z.unknown()), z.null()]).describe('The whole timeline, or null to remove it')
+  });
   reg('rename_project', 'Rename the project', 'Renames the project (its name in the person\'s project list).', { projectId, name: z.string().min(1).max(120) });
   reg('extract_subprocess', 'Turn blocks into a sub-process', 'Moves the given blocks (with their children and the connectors among them) to a NEW page placed after this one, '
     + 'and puts ONE "subprocess" block where they were, linked to that page (click opens it, hover previews it). Connectors from outside now end at that block. '

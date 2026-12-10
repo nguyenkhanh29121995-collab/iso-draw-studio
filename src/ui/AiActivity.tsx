@@ -331,7 +331,13 @@ export function AiCanvasLayer() {
     // panned, zoomed or orbited, not while they drag or edit something
     if (e.t === 'cursor' && e.projectId === projectId && st.follow && !renderer.cameraBusy && !useEditor.getState().editingId) {
       const ed = useEditor.getState();
-      if (e.pageId && e.pageId !== ed.pageId && ed.doc.pages.some((p) => p.id === e.pageId)) ed.setPage(e.pageId);
+      // (v1.39.3: following Claude to another page keeps the person's 2D / 3D — a page remembers its own mode,
+      // and following used to flip the canvas between 2D and 3D under them)
+      if (e.pageId && e.pageId !== ed.pageId && ed.doc.pages.some((p) => p.id === e.pageId)) {
+        const mode = ed.mode;
+        ed.setPage(e.pageId);
+        if (useEditor.getState().mode !== mode) useEditor.getState().set({ mode });
+      }
       const p = renderer.planeToScreen(e.x, e.y), r = renderer.canvasRect();
       const mx = r.width * .15, my = r.height * .15;
       if (p.x < mx || p.y < my || p.x > r.width - mx || p.y > r.height - my) renderer.view.goal = { x: e.x, y: e.y };

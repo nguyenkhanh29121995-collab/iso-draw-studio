@@ -7,6 +7,8 @@
  *  an undo only restores what nobody changed since). */
 import { createEdge, createNode, createPage, resolveType, uid, type J } from './nodeFactory.js';
 import { SHAPE_DEFAULTS } from '../shapeDefaults.js';
+import { normalizeSimulation } from '../shared/simulation.js';
+import { normalizeTimeline } from '../shared/timeline.js';
 
 export class ToolError extends Error { constructor(message: string, readonly code = 'invalid') { super(message); } }
 
@@ -73,6 +75,11 @@ export function getPage(doc: Doc, args: J): ReadResult {
     blocks: { columns: BLOCK_COLUMNS, rows: part.map(row) },
     connectors: { columns: ['id', 'source', 'target', 'label'], rows: edges.slice(0, 4000).map((e) => (e.label ? [e.id, e.source?.nodeId, e.target?.nodeId, e.label] : [e.id, e.source?.nodeId, e.target?.nodeId])) },
     ...(offset + part.length < nodes.length ? { next: { offset: offset + part.length, limit } } : {}) } };
+}
+/** v1.39.3: a page's simulation and timeline as stored (to change them: set_simulation / set_timeline) */
+export function getSimulation(doc: Doc, args: J): ReadResult {
+  const page = pageOf(doc, args.pageId);
+  return { pageId: page.id, result: { page: { id: page.id, name: page.name }, simulation: page.simulation ?? null, timeline: page.timeline ?? null } };
 }
 export function findBlocks(doc: Doc, args: J): ReadResult {
   const q = str(args.query, 'query', 200).toLowerCase().trim();
@@ -239,7 +246,7 @@ export function addBlocks(doc: Doc, args: J, allowType: (type: string) => boolea
     result: { pageId: page.id, created: made.map((n) => ({ id: n.id, ...(Object.entries(refs).find(([, v]) => v === n.id) ? { ref: Object.entries(refs).find(([, v]) => v === n.id)![0] } : {}), type: n.type, title: n.text.title })) } };
 }
 
-interface NodePatch { id: string; title?: string; subtitle?: string | null; type?: string; fill?: string; stroke?: string; status?: 'ok' | 'down'; meter?: number | null; tags?: string[]; data?: Record<string, string>; width?: number; height?: number; icon?: string; link?: string | null; x?: number; y?: number; dx?: number; dy?: number }
+interface NodePatch { id: string; title?: string; subtitle?: string | null; type?: string; fill?: string; stroke?: string; status?: 'ok' | 'down'; meter?: number | null; tags?: string[]; data?: Record<string, string>; width?: number; height?: number; icon?: string; link?: string | null; effect?: string; animation?: { preset?: string; duration?: number; delay?: number; easing?: string; loop?: boolean } | null; x?: number; y?: number; dx?: number; dy?: number }
 function patchBlocks(doc: Doc, args: J, field: string, apply: (n: Node, p: NodePatch, i: number) => Node, allowType: (t: string) => boolean = () => true): WriteResult {
   const page = pageOf(doc, args.pageId), patches = list<NodePatch>(args[field], field);
   const byId = new Map(patches.map((p, i) => { if (typeof p?.id !== 'string') throw new ToolError(`${field}[${i}].id is required`); return [p.id, [p, i] as const]; }));
@@ -271,7 +278,8 @@ export const updateBlocks = (doc: Doc, args: J, allowType?: (t: string) => boole
   ...(p.link !== undefined ? { link: linkOf(doc, p.link, `updates[${i}].link`) } : {}),
   ...(p.type !== undefined ? { type: resolveType(p.type)! } : {}),
   text: { ...n.text, ...(p.title !== undefined ? { title: str(p.title, `updates[${i}].title`, 300) } : {}), ...(p.subtitle !== undefined ? { subtitle: p.subtitle === null ? undefined : str(p.subtitle, 'subtitle', 300) } : {}) },
-  style: { ...n.style, ...(color(p.fill, 'fill') ? { fill: p.fill } : {}), ...(color(p.stroke, 'stroke') ? { stroke: p.stroke } : {}) },
+  style: { ...n.style, ...(color(p.fill, 'fill') ? { fill: p.fill } : {}), ...(color(p.stroke, 'stroke') ? { stroke: p.stroke } : {}), ...(p.effect !== undefined ? { effect: effectOf(p.effect, `updates[${i}].effect`) } : {}) },
+  ...(p.animation !== undefined ? { animation: animationOf(p.animation, `updates[${i}].animation`) } : {}),
   transform: { ...n.transform, ...(p.width !== undefined ? { width: Math.max(10, num(p.width, 'width')) } : {}), ...(p.height !== undefined ? { height: Math.max(10, num(p.height, 'height')) } : {}) },
   ...(p.status !== undefined ? { status: p.status === 'down' ? 'down' : 'ok' } : {}),
   ...(p.meter !== undefined ? { meter: p.meter === null ? null : Math.max(0, Math.min(100, num(p.meter, 'meter'))) } : {}),
@@ -279,6 +287,63 @@ export const updateBlocks = (doc: Doc, args: J, allowType?: (t: string) => boole
   ...(Array.isArray(p.tags) ? { tags: p.tags.map(String).slice(0, 20) } : {}),
   ...(p.data && typeof p.data === 'object' ? { data: { ...n.data, ...Object.fromEntries(Object.entries(p.data).map(([k, v]) => [String(k).slice(0, 60), String(v).slice(0, 500)])) } } : {})
 }), allowType);
+/** v1.39.3: a block's looping effect (as Style → Effect in the editor) */
+const EFFECTS = ['none', 'float', 'pulse', 'spin', 'sway', 'bounce', 'alert'];
+function effectOf(v: unknown, where: string): string {
+  const s = str(v, where, 20);
+  if (!EFFECTS.includes(s)) throw new ToolError(`${where} must be one of ${EFFECTS.join(', ')}`);
+  return s;
+}
+/** v1.39.3: a block's one-off entrance animation (pulse / bounce); null removes it */
+function animationOf(v: unknown, where: string): J | undefined {
+  if (v === null) return undefined;
+  if (!v || typeof v !== 'object') throw new ToolError(`${where} must be an object or null`);
+  const a = v as J;
+  const preset = a.preset === 'bounce' ? 'bounce' : a.preset === undefined || a.preset === 'pulse' ? 'pulse' : null;
+  if (!preset) throw new ToolError(`${where}.preset must be pulse or bounce`);
+  const ms = (x: unknown, d: number, name: string) => (x === undefined ? d : Math.max(0, Math.min(20_000, Math.round(num(x, `${where}.${name}`)))));
+  return { preset, duration: Math.max(100, ms(a.duration, 600, 'duration')), delay: ms(a.delay, 0, 'delay'), easing: a.easing === 'linear' ? 'linear' : 'easeInOut', loop: a.loop === true };
+}
+
+/** v1.39.3: the page's step-by-step simulation, replaced as a whole (null removes it). Cleaned by the editor's own
+ *  reader; what points at a block or connector that is not on the page is refused, so Claude hears about it. */
+export function setSimulation(doc: Doc, args: J): WriteResult {
+  const page = pageOf(doc, args.pageId);
+  let sim: J | undefined;
+  if (args.simulation !== null) {
+    sim = normalizeSimulation(args.simulation) as J | undefined;
+    if (!sim) throw new ToolError('simulation needs at least one step: { steps: [{ title, durationMs, changes?, flows?, focusIds?, … }] }');
+    const nodes = new Set(page.nodes.map((n) => n.id)), edges = new Set(page.edges.map((e) => e.id)), bad: string[] = [];
+    for (const [si, s] of (sim.steps as J[]).entries()) {
+      for (const c of (s.changes as J[] | undefined) ?? []) if (!nodes.has(c.targetId as string) && !edges.has(c.targetId as string)) bad.push(`steps[${si}].changes: ${c.targetId}`);
+      for (const f of (s.flows as J[] | undefined) ?? []) for (const id of f.route as string[]) if (!edges.has(id)) bad.push(`steps[${si}].flows route: connector ${id}`);
+      for (const id of (s.focusIds as string[] | undefined) ?? []) if (!nodes.has(id) && !edges.has(id)) bad.push(`steps[${si}].focusIds: ${id}`);
+    }
+    if (bad.length) throw new ToolError(`Not on page "${page.name}": ${bad.slice(0, 12).join('; ')}${bad.length > 12 ? ` (+${bad.length - 12} more)` : ''}. Use the ids get_page gives (flows walk connector ids).`, 'not_found');
+  }
+  const next = { ...page, simulation: sim } as Page;
+  if (!sim) delete (next as J).simulation;
+  return { doc: withPage(doc, next), pageId: page.id, targets: [], result: { pageId: page.id, steps: sim ? (sim.steps as J[]).length : 0 },
+    change: { ...emptyChange(page.id), page: { before: page, after: next } } };
+}
+
+/** v1.39.3: the page's keyframe timeline (shape / connector / spotlight opacity, camera), replaced as a whole */
+export function setTimeline(doc: Doc, args: J): WriteResult {
+  const page = pageOf(doc, args.pageId);
+  let tl: J | undefined;
+  if (args.timeline !== null) {
+    tl = normalizeTimeline(args.timeline) as J | undefined;
+    if (!tl) throw new ToolError('timeline needs { duration (ms), tracks: [...] }');
+    const ids = new Set([...page.nodes.map((n) => n.id), ...page.edges.map((e) => e.id)]);
+    const bad = (tl.tracks as J[]).filter((t) => t.kind !== 'camera' && !ids.has(t.target as string)).map((t) => String(t.target));
+    if (bad.length) throw new ToolError(`Not on page "${page.name}": ${bad.slice(0, 12).join(', ')}`, 'not_found');
+  }
+  const next = { ...page, timeline: tl } as Page;
+  if (!tl) delete (next as J).timeline;
+  return { doc: withPage(doc, next), pageId: page.id, targets: [], result: { pageId: page.id, tracks: tl ? (tl.tracks as J[]).length : 0, duration: tl?.duration ?? 0 },
+    change: { ...emptyChange(page.id), page: { before: page, after: next } } };
+}
+
 export const moveBlocks = (doc: Doc, args: J) => patchBlocks(doc, args, 'moves', (n, p, i) => {
   const c = centre(n);
   const x = p.x !== undefined ? num(p.x, `moves[${i}].x`) : c.x + (optNum(p.dx, 'dx') ?? 0), y = p.y !== undefined ? num(p.y, `moves[${i}].y`) : c.y + (optNum(p.dy, 'dy') ?? 0);
@@ -523,7 +588,8 @@ function applyOne(doc: Doc, change: Change, to: 'before' | 'after'): { doc: Doc;
     }
     // the page's own fields (rename): only when nobody renamed it since; its content is not touched
     if (!same(pageFields(cur), pageFields(change.page[from] as J))) return { doc, restored, skipped: [change.pageId] };
-    return { doc: withPage(doc, { ...cur, ...pageFields(want) } as Page), restored: [...restored, change.pageId], skipped };
+    // (the wanted side's fields exactly — one it lacks, like a simulation just added, goes — with today's content)
+    return { doc: withPage(doc, { ...pageFields(want), nodes: cur.nodes, edges: cur.edges } as Page), restored: [...restored, change.pageId], skipped };
   }
   const page = doc.pages.find((p) => p.id === change.pageId);
   if (!page) return { doc, restored, skipped: [...Object.keys(change.nodes), ...Object.keys(change.edges)] };
