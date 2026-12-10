@@ -4,7 +4,8 @@ import { NotificationBell } from './Notifications';
 import { prettyKeys } from '../core/shortcuts';
 import * as A from '../state/actions';
 import { registry, runCommand } from '../state/commands';
-import { listProjects, type ProjectMeta } from '../state/persistence';
+import { listProjects } from '../state/persistence';
+import { listCloud, openCloudProject, serverText, useCloud } from '../state/cloud';
 import { useEditor } from '../state/store';
 import { t } from '../i18n';
 import { useServerConfig } from '../state/config';
@@ -15,6 +16,9 @@ import { PresenceChip } from './Presence';
 import { AiChip } from './AiActivity';
 import { BrandLogo } from './AccountExtras';
 import { PopMenu, ariaKeys } from './PopMenu';
+
+/** A row of Project ▸ Recent; `cloudOnly`: on the server, not stored in this browser yet */
+interface RecentProject { id: string; name: string; updatedAt: number; cloudOnly?: boolean }
 
 const kb = (id: string) => { const k = registry.keysFor(id); return k ? ` (${prettyKeys(k)})` : ''; };
 /** v1.28 (C7): menus show shortcuts the same way everywhere (no parentheses) */
@@ -36,9 +40,26 @@ export function TopBar() {
   useEscapeLayer(!!menu, () => { setMenu(null); (document.activeElement as HTMLElement | null)?.blur(); });
   const feat = useServerConfig((s) => s.features);
   const appName = useServerConfig((s) => s.branding.appName);
-  const [projects, setProjects] = useState<ProjectMeta[]>([]);
+  const [projects, setProjects] = useState<RecentProject[]>([]);
   const ref = useRef<HTMLElement>(null);
-  useEffect(() => { if (menu === 'project') listProjects().then(setProjects); }, [menu]);
+  const signedIn = useCloud((s) => s.status === 'signedIn');
+  // Recent: this browser's projects and, when signed in, the server's — a project made elsewhere (by Claude
+  // over MCP, on another device, shared with me) is only on the server until it is opened here once
+  useEffect(() => {
+    if (menu !== 'project') return;
+    let live = true;
+    void (async () => {
+      const [local, remote] = await Promise.all([listProjects(), signedIn ? listCloud().catch(() => []) : Promise.resolve([])]);
+      const rows = new Map<string, RecentProject>(local.map((p) => [p.id, { id: p.id, name: p.name, updatedAt: p.updatedAt }]));
+      for (const p of remote) {
+        const had = rows.get(p.id);
+        if (!had) rows.set(p.id, { id: p.id, name: p.name, updatedAt: p.updatedAt, cloudOnly: true });
+        else if (p.updatedAt > had.updatedAt) rows.set(p.id, { ...had, name: p.name, updatedAt: p.updatedAt });
+      }
+      if (live) setProjects([...rows.values()].sort((a, b) => b.updatedAt - a.updatedAt));
+    })();
+    return () => { live = false; };
+  }, [menu, signedIn]);
   useEffect(() => { const f = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setMenu(null); }; addEventListener('pointerdown', f); return () => removeEventListener('pointerdown', f); }, []);
   // This badge reports the browser checkpoint. The Cloud chip reports the
   // separate server sync, which may still be pending after local save.
@@ -62,7 +83,12 @@ export function TopBar() {
             {edit(t('Duplicate project'), () => void A.duplicateProject())}
             {edit(t('Save now'), () => runCommand('save'), keys('save'))}
             <div className="mh">{t('Recent')}</div>
-            {projects.slice(0, 8).map((p) => <button key={p.id} type="button" className={'mi' + (p.id === doc.id ? ' cur' : '')} onClick={() => { setMenu(null); if (p.id !== doc.id) void A.openProject(p.id); }}><span>{p.name}</span><small>{new Date(p.updatedAt).toLocaleDateString()}</small></button>)}
+            {projects.slice(0, 8).map((p) => <button key={p.id} type="button" className={'mi' + (p.id === doc.id ? ' cur' : '')} onClick={() => {
+              setMenu(null);
+              if (p.id === doc.id) return;
+              if (p.cloudOnly) void openCloudProject(p.id).catch((e: Error) => useEditor.getState().notify(serverText(e.message)));
+              else void A.openProject(p.id);
+            }}><span>{p.name}</span><small>{new Date(p.updatedAt).toLocaleDateString()}</small></button>)}
             {!projects.length && <p className="muted pad">{t('No saved projects yet.')}</p>}
             {item(t('All projects…'), () => set({ dialog: 'projects' }))}
             {item(t('Trash…'), () => set({ dialog: 'trash' }))}

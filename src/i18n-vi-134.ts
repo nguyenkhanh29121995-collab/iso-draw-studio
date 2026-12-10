@@ -88,7 +88,7 @@ export const VI_134: Record<string, string> = {
   'Claude is working in another project': 'Claude đang làm ở dự án khác',
   'Open project': 'Mở dự án',
   'New project': 'Dự án mới',
-  'Claude created the project “{name}” — open it from the AI panel': 'Claude đã tạo dự án “{name}” — mở nó từ bảng AI',
+  'Claude created the project “{name}” — open it from the AI panel or Project ▸ Recent': 'Claude đã tạo dự án “{name}” — mở từ bảng AI hoặc menu Project ▸ Gần đây',
   'Create project “{name}”': 'Tạo dự án “{name}”',
   'Rename a page to “{name}”': 'Đổi tên trang thành “{name}”',
   'Delete a page': 'Xóa một trang',

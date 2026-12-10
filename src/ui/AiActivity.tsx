@@ -318,7 +318,7 @@ export function AiCanvasLayer() {
   useEffect(() => onAiEvent((e) => {
     // v1.39.3: a project Claude makes is announced at once (it does not open by itself)
     if (e.t === 'action' && e.action.tool === 'create_project' && e.action.status === 'ok')
-      useEditor.getState().notify(t('Claude created the project “{name}” — open it from the AI panel', { name: /“([^”]*)”/.exec(e.action.summary)?.[1] ?? '' }));
+      useEditor.getState().notify(t('Claude created the project “{name}” — open it from the AI panel or Project ▸ Recent', { name: /“([^”]*)”/.exec(e.action.summary)?.[1] ?? '' }));
     const renderer = A.env.renderer;
     if (!renderer) return;
     const st = useAi.getState();
