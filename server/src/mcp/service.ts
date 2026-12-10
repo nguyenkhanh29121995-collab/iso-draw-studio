@@ -69,7 +69,7 @@ export function redact(v: unknown, depth = 0): unknown {
 }
 
 const READS = new Set(['list_projects', 'get_project', 'get_page', 'find_blocks', 'list_shape_types', 'get_activity']);
-const WRITES = new Set(['edit_diagram', 'add_page', 'rename_page', 'add_blocks', 'update_blocks', 'move_blocks', 'delete_blocks', 'add_connectors', 'update_connectors', 'delete_connectors', 'auto_layout']);
+const WRITES = new Set(['edit_diagram', 'add_page', 'rename_page', 'delete_page', 'duplicate_page', 'rename_project', 'extract_subprocess', 'add_blocks', 'update_blocks', 'move_blocks', 'delete_blocks', 'add_connectors', 'update_connectors', 'delete_connectors', 'auto_layout']);
 /** v1.39.3: Claude talking to the person watching: no project is read or changed */
 const NOTES = new Set(['share_plan']);
 /** v1.39.3: makes a project (not a change inside one) */
@@ -77,7 +77,7 @@ const CREATES = new Set(['create_project']);
 export const TOOLS = [...READS, ...WRITES, ...NOTES, ...CREATES];
 /** a short text Claude wrote for the person: one line, trimmed, at most `max` characters */
 const said = (v: unknown, max = 300) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, max) : null);
-const MUTATING_IDS: Record<string, string[]> = { update_blocks: ['updates'], move_blocks: ['moves'], delete_blocks: ['ids'], edit_diagram: ['updates', 'moves', 'deleteBlocks'] };
+const MUTATING_IDS: Record<string, string[]> = { update_blocks: ['updates'], move_blocks: ['moves'], delete_blocks: ['ids'], edit_diagram: ['updates', 'moves', 'deleteBlocks'], extract_subprocess: ['ids'] };
 
 function summarize(tool: string, input: Record<string, unknown> | null, targets: string[]): string {
   const n = (k: string) => (Array.isArray(input?.[k]) ? (input![k] as unknown[]).length : 0);
@@ -97,6 +97,10 @@ function summarize(tool: string, input: Record<string, unknown> | null, targets:
     case 'auto_layout': return `Lay out ${input?.direction === 'TB' ? 'top → bottom' : 'left → right'}`;
     case 'add_page': return `Add page “${String(input?.name ?? '')}”`;
     case 'rename_page': return `Rename a page to “${String(input?.name ?? '')}”`;
+    case 'delete_page': return 'Delete a page';
+    case 'duplicate_page': return 'Copy a page';
+    case 'rename_project': return `Rename the project to “${String(input?.name ?? '')}”`;
+    case 'extract_subprocess': return `Make sub-process “${String(input?.name ?? '')}”`;
     case 'create_project': return `Create project “${String(input?.name ?? '')}”`;
     case 'find_blocks': return `Search “${String(input?.query ?? '')}”`;
     case 'get_page': return 'Read a page';
@@ -226,7 +230,10 @@ export function createMcpService(d: McpDeps) {
     // destructive: ask first
     const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
     const count = tool === 'delete_blocks' || tool === 'delete_connectors' ? len(args.ids) : tool === 'edit_diagram' ? len(args.deleteBlocks) + len(args.deleteConnectors) : 0;
-    if (count > CONFIRM_ABOVE) {
+    // v1.39.3: a whole page with blocks on it always asks
+    let pageBlocks = 0;
+    if (tool === 'delete_page') { try { pageBlocks = X.pageOf(await d.collab.read(projectId) as never, args.pageId).nodes.length; } catch { pageBlocks = 1; } }
+    if (count > CONFIRM_ABOVE || pageBlocks > 0) {
       row.status = 'awaiting'; row.projectId = projectId;
       await d.store.updateMcpAction(row.id, { status: 'awaiting', projectId });
       d.emit({ t: 'action', userId: row.userId, projectId, action: publicAction(row) });
@@ -245,11 +252,15 @@ export function createMcpService(d: McpDeps) {
     let out: X.WriteResult | null = null;
     const { changed } = await d.collab.mutate(projectId, s.userId, (doc) => {
       const D = doc as unknown as Parameters<typeof X.addBlocks>[0];
-      const page = tool === 'add_page' ? null : X.pageOf(D, args.pageId);
+      const page = tool === 'add_page' || tool === 'rename_project' ? null : X.pageOf(D, args.pageId);
       if (page && locked.has(page.id)) throw new ToolError(`Page "${page.name}" is locked for you`, 'forbidden');
       out = tool === 'edit_diagram' ? X.editDiagram(D, args, allow)
         : tool === 'add_page' ? X.addPage(D, args)
         : tool === 'rename_page' ? X.renamePage(D, args)
+        : tool === 'delete_page' ? X.deletePage(D, args)
+        : tool === 'duplicate_page' ? X.duplicatePage(D, args)
+        : tool === 'rename_project' ? X.renameProject(D, args)
+        : tool === 'extract_subprocess' ? X.extractSubprocess(D, args)
         : tool === 'add_blocks' ? X.addBlocks(D, args, allow)
         : tool === 'update_blocks' ? X.updateBlocks(D, args, allow)
         : tool === 'move_blocks' ? X.moveBlocks(D, args)

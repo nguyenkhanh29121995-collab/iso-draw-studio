@@ -154,6 +154,16 @@ function createServer() {
   });
   reg('add_page', 'Add a page', 'Adds an empty page to the project.', { projectId, name: z.string().min(1).max(120) });
   reg('rename_page', 'Rename a page', 'Renames a page of the project.', { projectId, pageId: z.string().describe('Page id or current name'), name: z.string().min(1).max(120) });
+  reg('delete_page', 'Delete a page', 'Deletes a page (not the last one). A page with blocks waits for the person to approve it. Undo puts it back.', { projectId, pageId: z.string().describe('Page id or name') }, false, true);
+  reg('duplicate_page', 'Copy a page', 'Copies a page with all its blocks and connectors (fresh ids), placed right after it.', { projectId, pageId: z.string().describe('Page id or name'), name: z.string().min(1).max(120).optional() });
+  reg('rename_project', 'Rename the project', 'Renames the project (its name in the person\'s project list).', { projectId, name: z.string().min(1).max(120) });
+  reg('extract_subprocess', 'Turn blocks into a sub-process', 'Moves the given blocks (with their children and the connectors among them) to a NEW page placed after this one, '
+    + 'and puts ONE "subprocess" block where they were, linked to that page (click opens it, hover previews it). Connectors from outside now end at that block. '
+    + 'Use it when a page grows too big: keep the overview readable, the detail one click away. Lay out the new page afterwards if needed.', {
+    projectId, pageId: z.string().describe('Page id or name'), ids: z.array(z.string()).min(2).max(200).describe('Block ids to move'),
+    name: z.string().min(1).max(120).describe('Name of the new page'), title: z.string().max(200).optional().describe('Title of the sub-process block (default: the page name)'),
+    subtitle: z.string().max(200).optional()
+  });
   reg('add_blocks', 'Add blocks', 'Adds blocks to a page in one step. Give each a `ref` to find its new id in the answer. Without x/y they are placed to the right of what is there.', {
     projectId, pageId,
     blocks: z.array(blockSpec).min(1).max(200)

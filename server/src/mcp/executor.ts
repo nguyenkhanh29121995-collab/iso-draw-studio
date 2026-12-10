@@ -5,7 +5,7 @@
  *  Each write returns the new document, the result Claude gets back, the blocks / connectors it touched
  *  (highlighted on the canvas), and their state before and after (undo, redo, and the conflict check:
  *  an undo only restores what nobody changed since). */
-import { createEdge, createNode, createPage, resolveType, type J } from './nodeFactory.js';
+import { createEdge, createNode, createPage, resolveType, uid, type J } from './nodeFactory.js';
 import { SHAPE_DEFAULTS } from '../shapeDefaults.js';
 
 export class ToolError extends Error { constructor(message: string, readonly code = 'invalid') { super(message); } }
@@ -17,7 +17,12 @@ type Edge = J & { id: string; source: { nodeId?: string } & J; target: { nodeId?
 
 /** what one change replaced and what it wrote, per id (null = absent) */
 export interface Change { pageId: string; nodes: Record<string, { before: J | null; after: J | null }>; edges: Record<string, { before: J | null; after: J | null }>;
-  page?: { before: J | null; after: J | null } }
+  /** a whole page added / removed (null side), or its own fields (name…) changed; `index`: where it stood */
+  page?: { before: J | null; after: J | null; index?: number };
+  /** v1.39.3: the project's own fields (name) */
+  meta?: { before: J; after: J };
+  /** v1.39.3: more changes made by the same call (extract_subprocess: the new page) — undone in reverse order */
+  also?: Change[] }
 export interface WriteResult { doc: Doc; result: J; pageId: string; targets: string[]; change: Change; focus?: { x: number; y: number } }
 export interface ReadResult { result: J; pageId?: string; targets?: string[] }
 
@@ -114,6 +119,94 @@ export function renamePage(doc: Doc, args: J): WriteResult {
   const next = { ...page, name };
   return { doc: withPage(doc, next), pageId: page.id, targets: [], result: { pageId: page.id, name },
     change: { ...emptyChange(page.id), page: { before: page, after: next } } };
+}
+
+/** v1.39.3: delete a page (asks the person first when it has blocks; undo puts it back where it stood) */
+export function deletePage(doc: Doc, args: J): WriteResult {
+  const page = pageOf(doc, args.pageId);
+  if (doc.pages.length < 2) throw new ToolError('A project keeps at least one page');
+  const index = doc.pages.indexOf(page);
+  return { doc: { ...doc, pages: doc.pages.filter((p) => p !== page) }, pageId: page.id, targets: [], result: { deletedPage: page.id, name: page.name, blocks: page.nodes.length },
+    change: { ...emptyChange(page.id), page: { before: page, after: null, index } } };
+}
+
+/** fresh ids for a set of blocks and the connectors among them (parents and ends follow) */
+function copyContent(nodes: Node[], edges: Edge[]) {
+  const map = new Map(nodes.map((n) => [n.id, uid('n-')]));
+  const ns = nodes.map((n) => ({ ...n, id: map.get(n.id)!, ...(n.parentId ? { parentId: map.get(n.parentId) ?? undefined } : {}) }) as Node);
+  const es = edges.filter((e) => map.has(e.source?.nodeId as string) && map.has(e.target?.nodeId as string))
+    .map((e) => ({ ...e, id: uid('e-'), source: { ...e.source, nodeId: map.get(e.source.nodeId as string) }, target: { ...e.target, nodeId: map.get(e.target.nodeId as string) } }) as Edge);
+  return { nodes: ns, edges: es, map };
+}
+
+/** v1.39.3: copy a page (new ids), placed right after it */
+export function duplicatePage(doc: Doc, args: J): WriteResult {
+  const page = pageOf(doc, args.pageId);
+  const name = (optStr(args.name, 'name', 120)?.trim()) || `${page.name} (copy)`;
+  const { nodes, edges } = copyContent(page.nodes, page.edges);
+  const copy = { ...page, id: uid('p-'), name, nodes, edges } as Page;
+  const index = doc.pages.indexOf(page) + 1;
+  const pages = [...doc.pages]; pages.splice(index, 0, copy);
+  return { doc: { ...doc, pages }, pageId: copy.id, targets: [], result: { pageId: copy.id, name, blocks: nodes.length },
+    change: { ...emptyChange(copy.id), page: { before: null, after: copy, index } } };
+}
+
+/** v1.39.3: the project's name (the room saves it to the project list) */
+export function renameProject(doc: Doc, args: J): WriteResult {
+  const name = str(args.name, 'name', 120).trim();
+  if (!name) throw new ToolError('name is required');
+  const before = { name: doc.name ?? '' }, page = doc.pages[0];
+  return { doc: { ...doc, name }, pageId: page.id, targets: [], result: { name },
+    change: { ...emptyChange(page.id), meta: { before, after: { name } } } };
+}
+
+/** v1.39.3: move some blocks (with their children and the connectors among them) to a new page, and put one
+ *  sub-process block in their place that links to it. Connectors from outside now end at that block. */
+export function extractSubprocess(doc: Doc, args: J): WriteResult {
+  const page = pageOf(doc, args.pageId);
+  const want = new Set(list<unknown>(args.ids, 'ids').map(String));
+  for (const id of want) if (!page.nodes.some((n) => n.id === id)) throw new ToolError(`No block "${id}" on page "${page.name}"`, 'not_found');
+  // children come along (a container's content)
+  let grew = true;
+  while (grew) { grew = false; for (const n of page.nodes) if (n.parentId && want.has(n.parentId) && !want.has(n.id)) { want.add(n.id); grew = true; } }
+  const moving = page.nodes.filter((n) => want.has(n.id));
+  if (moving.length < 2) throw new ToolError('Pick at least two blocks to turn into a sub-process');
+  const name = (optStr(args.name, 'name', 120)?.trim()) || 'Sub-process';
+  const title = (optStr(args.title, 'title', 200)?.trim()) || name;
+  // the new page: the blocks keep their ids (they leave this page), moved so the group starts near the origin
+  const x0 = Math.min(...moving.map((n) => n.transform.x)), y0 = Math.min(...moving.map((n) => n.transform.y));
+  const fresh = createPage(name) as Page, layer = layerOf(fresh);
+  const inner = page.edges.filter((e) => want.has(e.source?.nodeId as string) && want.has(e.target?.nodeId as string));
+  const target = { ...fresh,
+    nodes: moving.map((n) => ({ ...n, layerId: layer, transform: { ...n.transform, x: n.transform.x - x0 + 120, y: n.transform.y - y0 + 120 } }) as Node),
+    edges: inner.map((e) => ({ ...e, layerId: layer, waypoints: [] }) as Edge) } as Page;
+  // the block that stands for them, where they were (the middle of the group), linked to the new page
+  const xs = moving.map(centre), cx = xs.reduce((s, p) => s + p.x, 0) / xs.length, cy = xs.reduce((s, p) => s + p.y, 0) / xs.length;
+  const sub = createNode('subprocess', Math.round(cx), Math.round(cy), layerOf(page), { text: { title, ...(args.subtitle ? { subtitle: str(args.subtitle, 'subtitle', 200) } : {}) }, link: '#page:' + fresh.id }) as Node;
+  const change = emptyChange(page.id);
+  for (const n of moving) change.nodes[n.id] = { before: n, after: null };
+  change.nodes[sub.id] = { before: null, after: sub };
+  const edges: Edge[] = [];
+  const seen = new Set<string>();
+  for (const e of page.edges) {
+    const a = want.has(e.source?.nodeId as string), b = want.has(e.target?.nodeId as string);
+    if (a && b) { change.edges[e.id] = { before: e, after: null }; continue; }
+    if (!a && !b) { edges.push(e); continue; }
+    // one end inside: it now ends at the sub-process block (one connector per outside block and direction)
+    const key = (a ? 'out:' + e.target.nodeId : 'in:' + e.source.nodeId) + ':' + (e.label ?? '');
+    if (seen.has(key)) { change.edges[e.id] = { before: e, after: null }; continue; }
+    seen.add(key);
+    const m = { ...e, waypoints: [], ...(a ? { source: { nodeId: sub.id } } : { target: { nodeId: sub.id } }) } as Edge;
+    change.edges[e.id] = { before: e, after: m };
+    edges.push(m);
+  }
+  const nodes = [...page.nodes.filter((n) => !want.has(n.id)), sub];
+  const index = doc.pages.indexOf(page) + 1;
+  const pages = doc.pages.map((p) => (p.id === page.id ? { ...page, nodes, edges } : p));
+  pages.splice(index, 0, target);
+  return { doc: { ...doc, pages }, pageId: page.id, targets: [sub.id], focus: { x: cx, y: cy },
+    result: { pageId: page.id, subprocessBlock: sub.id, newPageId: fresh.id, newPageName: name, moved: moving.length },
+    change: { ...change, also: [{ ...emptyChange(fresh.id), page: { before: null, after: target, index } }] } };
 }
 
 interface NodeSpec { ref?: string; type?: string; title?: string; subtitle?: string; x?: number; y?: number; width?: number; height?: number; fill?: string; stroke?: string; icon?: string; parent?: string; tags?: string[]; data?: Record<string, string>; status?: 'ok' | 'down' }
@@ -251,41 +344,77 @@ export function autoLayout(doc: Doc, args: J): WriteResult {
   const nodes = page.nodes.filter((n) => (pick ? pick.has(n.id) : !n.parentId) && n.kind !== 'container' && n.kind !== 'swimlane' && n.kind !== 'group' && n.kind !== 'text');
   if (nodes.length < 2) throw new ToolError('Nothing to lay out: fewer than two blocks');
   const ids = new Set(nodes.map((n) => n.id));
-  const out = new Map<string, string[]>(), indeg = new Map<string, number>();
-  for (const n of nodes) { out.set(n.id, []); indeg.set(n.id, 0); }
-  for (const e of page.edges) { const a = e.source?.nodeId as string, b = e.target?.nodeId as string; if (ids.has(a) && ids.has(b) && a !== b) { out.get(a)!.push(b); indeg.set(b, indeg.get(b)! + 1); } }
-  // layers: longest path from the sources; what is left in a cycle starts at layer 0
-  const layer = new Map<string, number>(), queue = nodes.filter((n) => !indeg.get(n.id)).map((n) => n.id), deg = new Map(indeg);
+  const order = new Map(nodes.map((n, i) => [n.id, i]));
+  const all: [string, string][] = [];
+  for (const e of page.edges) { const a = e.source?.nodeId as string, b = e.target?.nodeId as string; if (ids.has(a) && ids.has(b) && a !== b) all.push([a, b]); }
+  // v1.39.3: cycles ("missing documents → ask again → resubmit") no longer pile up in layer 0 — a depth-first walk
+  // from the starts marks the connectors that go back; the layout runs on the rest (back connectors still draw)
+  const succ = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
+  const indeg0 = new Map<string, number>(nodes.map((n) => [n.id, 0]));
+  for (const [a, b] of all) { succ.get(a)!.push(b); indeg0.set(b, indeg0.get(b)! + 1); }
+  const state = new Map<string, 1 | 2>(), back = new Set<string>();
+  const walk = (root: string) => {
+    const stack: [string, number][] = [[root, 0]]; state.set(root, 1);
+    while (stack.length) {
+      const top = stack[stack.length - 1], next = succ.get(top[0])![top[1]++];
+      if (next === undefined) { state.set(top[0], 2); stack.pop(); continue; }
+      const s = state.get(next);
+      if (s === 1) back.add(top[0] + '>' + next);
+      else if (!s) { state.set(next, 1); stack.push([next, 0]); }
+    }
+  };
+  for (const n of nodes) if (!indeg0.get(n.id) && !state.has(n.id)) walk(n.id);
+  for (const n of nodes) if (!state.has(n.id)) walk(n.id);
+  const out = new Map<string, string[]>(nodes.map((n) => [n.id, []])), ins = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
+  for (const [a, b] of all) if (!back.has(a + '>' + b)) { out.get(a)!.push(b); ins.get(b)!.push(a); }
+  // layers: longest path from the starts
+  const layer = new Map<string, number>(), deg = new Map(nodes.map((n) => [n.id, ins.get(n.id)!.length]));
+  const queue = nodes.filter((n) => !deg.get(n.id)).map((n) => n.id);
   for (const id of queue) layer.set(id, 0);
   while (queue.length) { const id = queue.shift()!; for (const t of out.get(id)!) { layer.set(t, Math.max(layer.get(t) ?? 0, layer.get(id)! + 1)); deg.set(t, deg.get(t)! - 1); if (!deg.get(t)) queue.push(t); } }
   for (const n of nodes) if (!layer.has(n.id)) layer.set(n.id, 0);
   const layers: string[][] = [];
   for (const n of nodes) (layers[layer.get(n.id)!] ??= []).push(n.id);
-  const ins = new Map<string, string[]>(); for (const [a, bs] of out) for (const b of bs) (ins.get(b) ?? ins.set(b, []).get(b)!).push(a);
+  for (let li = 0; li < layers.length; li++) layers[li] ??= [];
+  // order inside a layer: barycentre sweeps, down (by predecessors) and up (by successors)
   const pos = new Map<string, number>(); layers.forEach((l) => l.forEach((id, i) => pos.set(id, i)));
-  for (let sweep = 0; sweep < 2; sweep++) for (let li = 1; li < layers.length; li++) {
-    const bary = (id: string) => { const p = ins.get(id) ?? []; return p.length ? p.reduce((s, x) => s + pos.get(x)!, 0) / p.length : pos.get(id)!; };
-    layers[li].sort((a, b) => bary(a) - bary(b)); layers[li].forEach((id, i) => pos.set(id, i));
+  const bary = (id: string, by: Map<string, string[]>) => { const p = by.get(id)!; return p.length ? p.reduce((s, x) => s + pos.get(x)!, 0) / p.length : pos.get(id)!; };
+  for (let sweep = 0; sweep < 6; sweep++) {
+    const down = sweep % 2 === 0;
+    for (let k = 1; k < layers.length; k++) {
+      const li = down ? k : layers.length - 1 - k;
+      layers[li].sort((a, b) => bary(a, down ? ins : out) - bary(b, down ? ins : out) || order.get(a)! - order.get(b)!);
+      layers[li].forEach((id, i) => pos.set(id, i));
+    }
   }
-  const byId = new Map(nodes.map((n) => [n.id, n]));
   const maxW = Math.max(...nodes.map((n) => n.transform.width)), maxH = Math.max(...nodes.map((n) => n.transform.height));
   const gapMain = (dir === 'LR' ? maxW : maxH) + 110, gapCross = (dir === 'LR' ? maxH : maxW) + 70;
   const x0 = Math.min(...nodes.map((n) => n.transform.x)), y0 = Math.min(...nodes.map((n) => n.transform.y));
-  const widest = Math.max(...layers.map((l) => l.length));
+  // cross position: a block lines up with its predecessors (the main flow runs straight), then blocks of a layer
+  // are pushed apart to keep the gap, and the layer is shifted back so it stays balanced around what it wanted
+  const cross = new Map<string, number>();
+  layers.forEach((l, li) => {
+    const want = l.map((id, i) => {
+      const p = ins.get(id)!.filter((x) => cross.has(x));
+      return li && p.length ? p.reduce((s, x) => s + cross.get(x)!, 0) / p.length : (i - (l.length - 1) / 2) * gapCross;
+    });
+    const c = [...want];
+    for (let i = 1; i < c.length; i++) c[i] = Math.max(c[i], c[i - 1] + gapCross);
+    const shift = c.length ? want.reduce((s, w, i) => s + (w - c[i]), 0) / c.length : 0;
+    l.forEach((id, i) => cross.set(id, c[i] + shift));
+  });
+  const lo = Math.min(...cross.values());
   const target = new Map<string, { x: number; y: number }>();
-  layers.forEach((l, li) => l.forEach((id, i) => {
-    const cross = (i - (l.length - 1) / 2 + (widest - 1) / 2) * gapCross;
-    const c = dir === 'LR' ? { x: x0 + maxW / 2 + li * gapMain, y: y0 + maxH / 2 + cross } : { x: x0 + maxW / 2 + cross, y: y0 + maxH / 2 + li * gapMain };
-    target.set(id, c);
-  }));
-  const change = emptyChange(page.id);
+  layers.forEach((l, li) => l.forEach((id) => {
+    const k = cross.get(id)! - lo;
+    target.set(id, dir === 'LR' ? { x: x0 + maxW / 2 + li * gapMain, y: y0 + maxH / 2 + k } : { x: x0 + maxW / 2 + k, y: y0 + maxH / 2 + li * gapMain });
+  }));  const change = emptyChange(page.id);
   const moved = page.nodes.map((n) => {
     const t = target.get(n.id); if (!t) return n;
     const m = { ...n, transform: { ...n.transform, x: Math.round(t.x - n.transform.width / 2), y: Math.round(t.y - n.transform.height / 2) } };
     if (m.transform.x !== n.transform.x || m.transform.y !== n.transform.y) change.nodes[n.id] = { before: n, after: m };
     return m;
   });
-  void byId;
   // connectors between moved blocks lose their old bends
   const edges = page.edges.map((e) => {
     if (!(target.has(e.source?.nodeId as string) && target.has(e.target?.nodeId as string)) || !Array.isArray(e.waypoints) || !(e.waypoints as unknown[]).length) return e;
@@ -358,20 +487,43 @@ export function same(a: unknown, b: unknown): boolean {
 /** Puts back one side of a change (`to`: 'before' = undo, 'after' = redo) for every block / connector that
  *  still holds the other side. Ones changed since by someone else are left alone and reported. */
 export function applyChange(doc: Doc, change: Change, to: 'before' | 'after'): { doc: Doc; restored: string[]; skipped: string[] } {
+  // v1.39.3: one call can change several things (extract_subprocess): redo in order, undo in reverse
+  const parts = [{ ...change, also: undefined }, ...(change.also ?? [])];
+  if (to === 'before') parts.reverse();
+  const restored: string[] = [], skipped: string[] = [];
+  for (const part of parts) { const r = applyOne(doc, part, to); doc = r.doc; restored.push(...r.restored); skipped.push(...r.skipped); }
+  return { doc, restored, skipped };
+}
+/** the page's own fields: everything but its content */
+const pageFields = (p: J | null) => { if (!p) return null; const { nodes: _n, edges: _e, ...rest } = p as Page; void _n; void _e; return rest; };
+function applyOne(doc: Doc, change: Change, to: 'before' | 'after'): { doc: Doc; restored: string[]; skipped: string[] } {
   const from = to === 'before' ? 'after' : 'before';
   const restored: string[] = [], skipped: string[] = [];
+  if (change.meta) {
+    const want = change.meta[to], was = change.meta[from];
+    if (Object.keys(was).some((k) => !same(doc[k] ?? '', was[k]))) return { doc, restored, skipped: ['project'] };
+    doc = { ...doc, ...want };
+    restored.push('project');
+  }
   if (change.page) {
     const cur = doc.pages.find((p) => p.id === change.pageId) ?? null;
     const want = change.page[to] as Page | null;
     if (!want) {
-      // undoing a page that was added: only while it is still as it was made (empty) or as it ended
+      // removing a page (undo an add, redo a delete): only while it is still as it was made or as it ended
       if (!cur) return { doc, restored, skipped };
       if (cur.nodes.length && !same(cur, change.page[from])) return { doc, restored, skipped: [change.pageId] };
       if (doc.pages.length < 2) return { doc, restored, skipped: [change.pageId] };
-      return { doc: { ...doc, pages: doc.pages.filter((p) => p.id !== change.pageId) }, restored: [change.pageId], skipped };
+      return { doc: { ...doc, pages: doc.pages.filter((p) => p.id !== change.pageId) }, restored: [...restored, change.pageId], skipped };
     }
-    if (!cur) return { doc: { ...doc, pages: [...doc.pages, want] }, restored: [change.pageId], skipped };
-    return { doc, restored, skipped };
+    if (!cur) {
+      // putting a page back: where it stood
+      const pages = [...doc.pages], at = typeof change.page.index === 'number' ? Math.min(Math.max(0, change.page.index), pages.length) : pages.length;
+      pages.splice(at, 0, want);
+      return { doc: { ...doc, pages }, restored: [...restored, change.pageId], skipped };
+    }
+    // the page's own fields (rename): only when nobody renamed it since; its content is not touched
+    if (!same(pageFields(cur), pageFields(change.page[from] as J))) return { doc, restored, skipped: [change.pageId] };
+    return { doc: withPage(doc, { ...cur, ...pageFields(want) } as Page), restored: [...restored, change.pageId], skipped };
   }
   const page = doc.pages.find((p) => p.id === change.pageId);
   if (!page) return { doc, restored, skipped: [...Object.keys(change.nodes), ...Object.keys(change.edges)] };

@@ -9,7 +9,10 @@ import { VI } from '../../src/i18n-vi';
 import { VI_ADMIN } from '../../src/i18n-vi-admin';
 
 const files = (d: string, out: string[] = []) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) files(p, out); else if (/\.(ts|tsx)$/.test(f)) out.push(p); } return out; };
-const isAdmin = (f: string) => /src[\\/]ui[\\/](AdminDialog\.tsx|admin[\\/])|src[\\/]state[\\/]cloudAdmin\.ts/.test(f);
+// (v1.39.3: the admin state moved to state/cloud/admin.ts, and the dictionaries to src/locales/ — a dictionary
+// is not code that uses its words)
+const isAdmin = (f: string) => /src[\\/]ui[\\/](AdminDialog\.tsx|admin[\\/])|src[\\/]state[\\/](cloudAdmin\.ts|cloud[\\/]admin\.ts)/.test(f);
+const isDictionary = (f: string) => /i18n-vi|src[\\/]locales[\\/]/.test(f);
 function literals(f: string, into: Set<string>) {
   const sf = ts.createSourceFile(f, readFileSync(f, 'utf8'), ts.ScriptTarget.Latest, true, f.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const visit = (n: ts.Node) => { if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) into.add(n.text); if (ts.isJsxText(n)) into.add(n.text.trim()); ts.forEachChild(n, visit); };
@@ -19,7 +22,7 @@ function literals(f: string, into: Set<string>) {
 describe('Vietnamese dictionary split', () => {
   it('keeps every string the app uses outside the Admin panel in the app part', () => {
     const core = new Set<string>();
-    for (const f of files('src')) if (!/i18n-vi/.test(f) && !isAdmin(f)) literals(f, core);
+    for (const f of files('src')) if (!isDictionary(f) && !isAdmin(f)) literals(f, core);
     for (const f of files('server/src')) literals(f, core); // server messages are translated anywhere
     const misplaced = Object.keys(VI_ADMIN).filter((k) => core.has(k) && !(k in VI));
     expect(misplaced).toEqual([]);

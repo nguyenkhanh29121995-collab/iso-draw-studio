@@ -1446,7 +1446,13 @@ export function createApp(baseStore: Store, cache: Cache, cfg: AppConfig, projec
     projectName: async (projectId) => (await loadProject(projectId))?.name ?? null,
     listProjects: async (userId) => {
       const out: { id: string; name: string; updatedAt: number; role: string }[] = [];
-      for (const p of (await store.listProjects(userId, false)).slice(0, 200)) { const row = await loadProject(p.id); const role = row ? await roleOf(row, userId) : null; if (role) out.push({ id: p.id, name: p.name, updatedAt: p.updatedAt, role }); }
+      // v1.39.3: the role from the list itself, as GET /api/projects does — it loaded every project (200 reads)
+      const managers = (await flagsFor(userId)).projectManagers !== false;
+      for (const p of (await store.listProjects(userId, false)).slice(0, 200)) {
+        const granted = effectiveRole(p, userId, p.facts, managers);
+        const role = granted && p.roomLocked ? 'view' : granted;
+        if (role) out.push({ id: p.id, name: p.name, updatedAt: p.updatedAt, role });
+      }
       return out;
     },
     // v1.39.3: create_project — the same rules as POST /api/projects (account limits, first version)

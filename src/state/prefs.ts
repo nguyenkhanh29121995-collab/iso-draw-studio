@@ -46,8 +46,9 @@ let schedule: (delay?: number) => void = () => undefined;
 const isPref = (key: string | null) => !!key && (PREF_KEYS as readonly string[]).includes(key);
 // While a restore is pending the page is about to reload: ignore writes to the synced keys.
 // Otherwise a write to a synced key is what triggers the (debounced) upload.
-const origSetItem = Storage.prototype.setItem;
-Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+// (no Storage: a test environment already torn down when a lazy import finishes — nothing to watch)
+const origSetItem = typeof Storage === 'undefined' ? (() => undefined) as Storage['setItem'] : Storage.prototype.setItem;
+if (typeof Storage !== 'undefined') Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
   if (this === localStorage && isPref(key)) {
     if (applying) return;
     const before = localStorage.getItem(key);
